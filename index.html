@@ -393,7 +393,7 @@
         }
 
         window.__EXPORT_DECRYPTED_REPORT_ZIP__ = async function(onProgress) {
-          if (onProgress) onProgress("復号済み文面・データ・全552画像をZIP化中...");
+          if (onProgress) onProgress(`復号済み文面・データ・全${manifest.files.length}画像をZIP化中...`);
           const te = new TextEncoder();
           const restoredHtml = manifest.raw_index_html || (
             '<!DOCTYPE html>\n<html lang="ja">\n<head><meta charset="UTF-8"><title>' +
