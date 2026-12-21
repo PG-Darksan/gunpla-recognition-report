@@ -319,8 +319,14 @@
             false,
             ["decrypt"]
           );
-          const plainZip = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fIv }, fKey, fCt);
-          const blobUrl = URL.createObjectURL(new Blob([plainZip], { type: "application/zip" }));
+          const plainBuf = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fIv }, fKey, fCt);
+          const lowerName = (saveFilename || "").toLowerCase();
+          const mimeType = lowerName.endsWith(".pptx")
+            ? "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+            : lowerName.endsWith(".pdf")
+              ? "application/pdf"
+              : "application/zip";
+          const blobUrl = URL.createObjectURL(new Blob([plainBuf], { type: mimeType }));
           const a = document.createElement("a");
           a.href = blobUrl;
           a.download = saveFilename;
