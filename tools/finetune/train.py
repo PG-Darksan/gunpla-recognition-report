@@ -3,6 +3,7 @@ import json,sys,time,os,copy,numpy as np,torch,torch.nn as nn,torch.nn.functiona
 import zoo,aug
 from collections import defaultdict
 C=dict(name='x',model='vit_s16',mode='full',loss='arc',aug='strong',lr=None,samples=6000,P=16,K=3,ld=1.0,pdrop=0.5,size=224,kits=0,imgs=0,seed=0,margin=.3,scale=30.,alphas=[.25,.5,.75,1.],seen=True,threads=4,save=True)
+BF16='amx_bf16' in open('/proc/cpuinfo').read()  # 対応していない CPU では低精度が逆に遅いので使わない
 C.update(json.loads(sys.argv[1])); torch.set_num_threads(C['threads']); torch.manual_seed(C['seed']); os.makedirs('runs',exist_ok=True)
 D=json.load(open('sets.json')); R=json.load(open('rows.json')); X=np.load('X.npy',mmap_mode='r'); M=np.load('M.npy',mmap_mode='r'); E=np.load('E.npy',mmap_mode='r')
 G=len(D['gal']); Q=D['Q']; qk=np.array([q[1] for q in Q]); qg=np.array([q[2] for q in Q]); qt=np.array([q[3] for q in Q]); ks=np.array(D['ksplit'])
@@ -16,7 +17,7 @@ def prep(a):
     x=(torch.from_numpy(a).permute(0,3,1,2).float()-mean)/std; return x.contiguous(memory_format=torch.channels_last) if CNN else x
 def embed(m,idx,bs=64):
     m.eval(); o=[]
-    with torch.inference_mode(),torch.autocast('cpu',torch.bfloat16):
+    with torch.inference_mode(),torch.autocast('cpu',torch.bfloat16,enabled=BF16):
         for s in range(0,len(idx),bs):
             a=torch.from_numpy(np.stack([E[i] for i in idx[s:s+bs]])).permute(0,3,1,2).float()
             a=F.interpolate(a,size=(C['size'],)*2,mode='bicubic',antialias=True,align_corners=False).clamp(0,255); a=(a-mean)/std
@@ -81,12 +82,12 @@ if C['mode'] not in('frozen',):
             model.eval(); L=[]
             for s in range(0,len(tk),64):
                 a=np.stack([np.asarray(aug.Image.fromarray(np.asarray(X[by[k][0]])).resize((C['size'],)*2)) for k in tk[s:s+64]])
-                with torch.autocast('cpu',torch.bfloat16): L.append(F.normalize(model(prep(a)).float(),dim=1))
+                with torch.autocast('cpu',torch.bfloat16,enabled=BF16): L.append(F.normalize(model(prep(a)).float(),dim=1))
             W.copy_(torch.cat(L)-torch.cat(L).mean(0)*.0); model.train(); [m.eval() for m in model.modules() if isinstance(m,nn.BatchNorm2d)]
     for st,(a,y) in enumerate(dl):
         a=torch.as_tensor(a).numpy(); y=torch.as_tensor(y); f=min(1,(st+1)/max(1,steps*.1))*(.5*(1+np.cos(np.pi*st/steps))*.98+.02)
         for g in opt.param_groups: g['lr']=g['base']*f
-        with torch.autocast('cpu',torch.bfloat16): z=model(prep(a))
+        with torch.autocast('cpu',torch.bfloat16,enabled=BF16): z=model(prep(a))
         z=z.float(); z=F.normalize(proj(z) if use_proj else z,dim=1); n=len(y)
         if C['loss'] in('ce','arc'):
             c=z@F.normalize(W,dim=1).T
