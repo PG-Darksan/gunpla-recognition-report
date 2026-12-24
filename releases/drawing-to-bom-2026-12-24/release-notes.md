@@ -5,9 +5,12 @@
 
 | ファイル | 内容 |
 |---|---|
-| `drawing-to-bom-report.pptx` | スライド資料（22枚） |
-| `drawing-to-bom-report.pdf` | 同じ資料の PDF 版 |
+| `drawing-to-bom-report.pptx` | スライド資料（21枚）。8つのステップで流れを説明し、4枚目に動画が入っています |
+| `drawing-to-bom-report.pdf` | 同じ資料の PDF 版（動画は最初の画面だけ） |
+| `drawing-to-bom-video.mp4.enc` | 説明動画（3分43秒、音声つき）。検証レポートのページで再生します |
 | `drawing-to-bom-parts-list.xlsx` | 設計図から起こした部品表と、照合の結果一覧 |
 | `drawing-to-bom-evidence.zip` | 検証に使ったプログラム、AI の回答、採点の記録、自作の図面と CG 写真 |
 
 どのファイルも開くときにパスワードが必要です。パスワードは検証レポートのページと同じです。ZIP は AES 暗号化のため、Windows 標準の展開では開けません。7-Zip などを使ってください。
+
+動画の音声は「VOICEVOX:九州そら」です。スライドは作り直したもので、数字は最初の版と同じです。ZIP の中のスライド作成プログラムは、最初の版のものです。

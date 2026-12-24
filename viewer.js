@@ -85,25 +85,26 @@ export function setupViewer({ password, fetchDecrypted }) {
   style.textContent = CSS;
   document.head.appendChild(style);
 
-  // The report body carries one <div data-video-enc data-chapters='[[seconds, label], …]' data-video-page="n">
-  // with a poster <img>. Titles and chapters stay in the encrypted payload, not in this public file.
-  const videoBox = document.querySelector("[data-video-enc]");
-  const video = videoBox && {
-    url: videoBox.dataset.videoEnc,
-    chapters: JSON.parse(videoBox.dataset.chapters || "[]"),
-    page: Number(videoBox.dataset.videoPage),
-    poster: videoBox.querySelector("img"),
-  };
-  const decks = video ? [...DECKS.slice(0, 1), { id: "video", label: "動画" }, ...DECKS.slice(1)] : DECKS;
-  let videoSrc = null;  // decrypted once, shared by the report page and the viewer
-  function loadVideo(onProgress) {
-    videoSrc ??= fetchDecrypted(video.url, onProgress)
+  // The report body carries one <div data-video-enc data-deck="id" data-chapters='[[seconds, label], …]' data-video-page="n">
+  // with a poster <img> per video. Titles and chapters stay in the encrypted payload, not in this public file.
+  const videos = new Map([...document.querySelectorAll("[data-video-enc]")].map((box) => [box.dataset.deck || "story", {
+    box,
+    url: box.dataset.videoEnc,
+    chapters: JSON.parse(box.dataset.chapters || "[]"),
+    page: Number(box.dataset.videoPage),
+    poster: box.querySelector("img"),
+    src: null,  // decrypted once, shared by the report page and the viewer
+  }]));
+  const decks = DECKS.flatMap((d) => videos.has(d.id) ? [d, { id: `${d.id}-video`, label: `動画 ${d.label}`, video: videos.get(d.id) }] : [d]);
+  function loadVideo(video, onProgress) {
+    video.src ??= fetchDecrypted(video.url, onProgress)
       .then((buf) => URL.createObjectURL(new Blob([buf], { type: "video/mp4" })))
-      .catch((e) => { videoSrc = null; throw e; });
-    return videoSrc;
+      .catch((e) => { video.src = null; throw e; });
+    return video.src;
   }
 
-  function videoPlayer() {
+  let playing = null;  // only one video makes sound at a time
+  function videoPlayer(video) {
     const root = document.createElement("div");
     const frame = document.createElement("div");
     frame.className = "vp-frame";
@@ -128,7 +129,10 @@ export function setupViewer({ password, fetchDecrypted }) {
     root.append(frame, list);
 
     let el = null, startAt = 0;
+    const self = { root, start, pause: () => el?.pause() };
     async function start(at) {
+      if (playing !== self) playing?.pause();
+      playing = self;
       startAt = at;
       if (el) { el.currentTime = at; el.play().catch(() => {}); return; }
       if (play.disabled) return;
@@ -139,7 +143,7 @@ export function setupViewer({ password, fetchDecrypted }) {
       v.setAttribute("aria-label", poster.alt);
       v.load();  // inside the click: lets Safari play with sound once the download has finished
       try {
-        const src = await loadVideo((msg) => { label.textContent = msg; });
+        const src = await loadVideo(video, (msg) => { label.textContent = msg; });
         el = v;
         el.src = src;
         el.addEventListener("loadedmetadata", () => { if (startAt) el.currentTime = startAt; }, { once: true });
@@ -147,19 +151,21 @@ export function setupViewer({ password, fetchDecrypted }) {
           const now = marks.findLast((m) => el.currentTime >= m.at - 0.05);
           marks.forEach((m) => m.b.setAttribute("aria-current", m === now));
         });
+        el.addEventListener("play", () => { if (playing !== self) { playing?.pause(); playing = self; } });
         frame.replaceChildren(el);
-        el.play().catch(() => {});
+        if (playing === self) el.play().catch(() => {});  // not if another one was started, or the viewer closed, meanwhile
       } catch (err) {
         play.disabled = false;
         label.textContent = `再生できませんでした。もう一度押してください。${err?.message || ""}`;
       }
     }
     play.addEventListener("click", () => start(0));
-    return { root, start, pause: () => el?.pause() };
+    return self;
   }
 
-  const pagePlayer = video && videoPlayer();
-  if (video) videoBox.replaceChildren(pagePlayer.root);
+  for (const v of videos.values()) v.box.replaceChildren(videoPlayer(v).root);
+
+  function stopVideo() { playing?.pause(); playing = null; }
 
   const dlg = document.createElement("dialog");
   dlg.className = "sv";
@@ -224,9 +230,10 @@ export function setupViewer({ password, fetchDecrypted }) {
     doc?.loadingTask.destroy();
     doc = null; pages = []; current = 1; jumpTop = -1; count.textContent = "";
     updateBar();
+    stopVideo();
     dlgPlayer = null;
-    if (id === "video") {
-      dlgPlayer = videoPlayer();
+    if (deck.video) {
+      dlgPlayer = videoPlayer(deck.video);
       dlgPlayer.root.className = "sv-video";
       scroller.replaceChildren(dlgPlayer.root);
       scroller.scrollTop = 0;
@@ -264,11 +271,11 @@ export function setupViewer({ password, fetchDecrypted }) {
         el.dataset.n = i + 1;
         el.setAttribute("role", "img");
         el.setAttribute("aria-label", `${i + 1} ページ目`);
-        if (id === "story" && video?.page === i + 1) {  // the PDF page only holds a still of the video
+        if (videos.get(id)?.page === i + 1) {  // the PDF page only holds a still of the video
           el.setAttribute("role", "button");
           el.setAttribute("aria-label", "動画を再生");
           el.tabIndex = 0;
-          const go = () => { sel.dataset.shown = "video"; show("video"); dlgPlayer.start(0); };
+          const go = () => { sel.dataset.shown = `${id}-video`; show(`${id}-video`); dlgPlayer.start(0); };
           el.addEventListener("click", go);
           el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
         }
@@ -398,13 +405,13 @@ export function setupViewer({ password, fetchDecrypted }) {
   let pushed = false;
   window.addEventListener("popstate", () => { if (dlg.open) { pushed = false; dlg.close(); } });
   dlg.addEventListener("close", () => {
-    dlgPlayer?.pause();
+    stopVideo();
     document.documentElement.style.overflow = "";
     if (pushed) { pushed = false; history.back(); }
   });
 
   function open(id) {
-    pagePlayer?.pause();
+    stopVideo();
     if (!dlg.open) {
       dlg.showModal();
       document.documentElement.style.overflow = "hidden";
