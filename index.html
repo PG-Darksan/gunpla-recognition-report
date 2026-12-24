@@ -120,6 +120,7 @@
       cursor: pointer;
       user-select: none;
     }
+    .remember-row:has(+ .remember-row) { margin-bottom: 8px; }
     .unlock-btn {
       width: 100%;
       padding: 11px 16px;
@@ -172,6 +173,10 @@
         <input type="checkbox" id="keep-session" checked>
         <span>このタブを閉じるまでロック解除を維持する</span>
       </label>
+      <label class="remember-row">
+        <input type="checkbox" id="save-pw" checked>
+        <span>開けたパスワードをこの端末に保存し、次回は入力済みにする</span>
+      </label>
       <button type="submit" class="unlock-btn" id="unlock-btn">復号して閲覧する</button>
       <div class="status-msg" id="status-msg" role="status" aria-live="polite"></div>
     </form>
@@ -183,13 +188,42 @@
   <script>
   (function () {
     const SESSION_KEY = "gp_report_pw_v1";
+    const LAST_OK_KEY = "gp_report_last_ok_pw_v1";   // last password that actually decrypted the report
+    const SAVE_PREF_KEY = "gp_report_save_pw_pref_v1";
     const form = document.getElementById("unlock-form");
     const pwInput = document.getElementById("pw-input");
     const toggleBtn = document.getElementById("toggle-pw");
     const keepChk = document.getElementById("keep-session");
+    const saveChk = document.getElementById("save-pw");
     const unlockBtn = document.getElementById("unlock-btn");
     const statusEl = document.getElementById("status-msg");
     let cachedEncBuf = null;
+    let lastOkPw = null;
+    let userTyped = false;
+
+    function setLastOk(pw) {
+      lastOkPw = pw;
+      try {
+        if (pw) localStorage.setItem(LAST_OK_KEY, pw);
+        else localStorage.removeItem(LAST_OK_KEY);
+      } catch (_) {}
+    }
+
+    // Browser password managers may refill an old, mistyped password. Until the user types
+    // something, the verified password always wins over whatever was auto-filled.
+    function restoreLastOk() {
+      if (lastOkPw && !userTyped && pwInput.value !== lastOkPw) pwInput.value = lastOkPw;
+    }
+    pwInput.addEventListener("beforeinput", (e) => {
+      if (e.inputType && e.inputType !== "insertReplacementText") userTyped = true;
+    });
+    pwInput.addEventListener("input", restoreLastOk);
+    pwInput.addEventListener("change", restoreLastOk);
+
+    saveChk.addEventListener("change", () => {
+      try { localStorage.setItem(SAVE_PREF_KEY, saveChk.checked ? "1" : "0"); } catch (_) {}
+      if (!saveChk.checked) setLastOk(null);
+    });
 
     toggleBtn.addEventListener("click", () => {
       const hidden = pwInput.type === "password";
@@ -269,12 +303,13 @@
         } else {
           try { sessionStorage.removeItem(SESSION_KEY); } catch (_) {}
         }
+        setLastOk(saveChk.checked ? password : null);
 
         window.__ASSET_MAP__ = assetMap;
         window.__PRELOADED_DATA__ = manifest.data;
 
-        // Expose secure browser-side decrypt-and-download helper backed by non-extractable PBKDF2 keyMaterial
-        window.__DOWNLOAD_ENCRYPTED_FILE__ = async function(encUrl, saveFilename, onProgress) {
+        // Fetch and decrypt one .enc file, backed by non-extractable PBKDF2 keyMaterial
+        async function fetchDecrypted(encUrl, onProgress) {
           if (onProgress) onProgress("暗号化アーカイブを取得中...");
           const res = await fetch(encUrl, { cache: "no-cache" });
           if (!res.ok) throw new Error(`取得失敗 (HTTP ${res.status})`);
@@ -319,7 +354,12 @@
             false,
             ["decrypt"]
           );
-          const plainBuf = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fIv }, fKey, fCt);
+          return crypto.subtle.decrypt({ name: "AES-GCM", iv: fIv }, fKey, fCt);
+        }
+
+        // Expose secure browser-side decrypt-and-download helper
+        window.__DOWNLOAD_ENCRYPTED_FILE__ = async function(encUrl, saveFilename, onProgress) {
+          const plainBuf = await fetchDecrypted(encUrl, onProgress);
           const lowerName = (saveFilename || "").toLowerCase();
           const mimeType = lowerName.endsWith(".pptx")
             ? "application/vnd.openxmlformats-officedocument.presentationml.presentation"
@@ -450,11 +490,22 @@
           img.removeAttribute("data-enc-src");
         });
 
+        // Slide preview: opens the decks in the page, no download needed
+        import("./viewer.js").then(({ setupViewer }) => {
+          const viewer = setupViewer({ password, fetchDecrypted });
+          const bar = document.querySelector(".topbar-inner");
+          const top = viewer.openButton("スライドを見る", "bom2");
+          if (bar) bar.insertBefore(top, bar.querySelector("[data-lock-btn]"));
+          const dl = document.querySelector('[data-enc-url*="accuracy_verification_story_slides"]');
+          if (dl) dl.before(viewer.openButton("ダウンロードせずに見る", "story"));
+        }).catch((e) => console.error("slide viewer failed to load", e));
+
         // Add subtle Lock button to topbar for shared PCs (visible on all report tabs)
         const topbarInner = document.querySelector(".topbar-inner");
         if (topbarInner) {
           const lockBtn = document.createElement("button");
           lockBtn.type = "button";
+          lockBtn.dataset.lockBtn = "";
           lockBtn.textContent = "ロック";
           lockBtn.style.cssText = "margin-left:6px;padding:4px 10px;font-size:0.75rem;font-weight:600;color:var(--ink-secondary);background:var(--surface-alt);border:1px solid var(--border);border-radius:4px;cursor:pointer;white-space:nowrap;font-family:inherit;flex-shrink:0;";
           lockBtn.addEventListener("click", () => {
@@ -471,6 +522,8 @@
       } catch (err) {
         if (err && err.message === "WRONG_PASSWORD") {
           try { sessionStorage.removeItem(SESSION_KEY); } catch (_) {}
+          // The saved default itself failed (report re-encrypted with a new password): forget it.
+          if (password === lastOkPw) setLastOk(null);
           setStatus("パスワードが正しくありません。大文字・小文字や前後の空白を確認してください。", true);
           pwInput.select();
         } else {
@@ -482,10 +535,18 @@
 
     form.addEventListener("submit", (e) => {
       e.preventDefault();
+      restoreLastOk();
       const pw = pwInput.value.trim();
       if (!pw) return;
       decryptAndMount(pw);
     });
+
+    // Start from the last password that worked, never from a failed attempt
+    try {
+      saveChk.checked = localStorage.getItem(SAVE_PREF_KEY) !== "0";
+      lastOkPw = localStorage.getItem(LAST_OK_KEY);
+      restoreLastOk();
+    } catch (_) {}
 
     // Auto-unlock if password is saved in current tab's sessionStorage
     try {
