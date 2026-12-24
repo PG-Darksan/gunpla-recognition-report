@@ -162,7 +162,7 @@
   <div class="lock-card" id="lock-card">
     <div class="lock-badge">AES-256-GCM · PROTECTED REPORT</div>
     <h1>技術検証レポート 閲覧認証</h1>
-    <p>この資料（本文・データ・検証画像すべて）は AES-256-GCM で暗号化されています。共有された閲覧パスワードを入力してブラウザ内で復号してください。</p>
+    <p>この資料（本文・データ・検証画像全て）は AES-256-GCM で暗号化されています。共有された閲覧パスワードを入力してブラウザ内で復号して下さい。</p>
     <form id="unlock-form" autocomplete="off">
       <label class="field-label" for="pw-input">共通パスワード</label>
       <div class="pw-row">
@@ -181,7 +181,7 @@
       <div class="status-msg" id="status-msg" role="status" aria-live="polite"></div>
     </form>
     <div class="crypto-foot">
-      復号処理はお使いのブラウザ内（Web Crypto API / PBKDF2-SHA256）で完結し、パスワードが外部サーバーへ送信されることはありません。
+      復号処理はお使いのブラウザ内（Web Crypto API / PBKDF2-SHA256）で完結し、パスワードが外部サーバーへ送信されることは有りません。
     </div>
   </div>
 
@@ -238,7 +238,7 @@
 
     async function decryptAndMount(password) {
       if (!window.crypto || !window.crypto.subtle) {
-        throw new Error("HTTPS 環境のモダンブラウザで開いてください（Web Crypto API が利用できません）。");
+        throw new Error("HTTPS 環境のモダンブラウザで開いて下さい（Web Crypto API が利用出来ません）。");
       }
       unlockBtn.disabled = true;
       try {
@@ -586,7 +586,7 @@
           try { sessionStorage.removeItem(SESSION_KEY); } catch (_) {}
           // The saved default itself failed (report re-encrypted with a new password): forget it.
           if (password === lastOkPw) setLastOk(null);
-          setStatus("パスワードが正しくありません。大文字・小文字や前後の空白を確認してください。", true);
+          setStatus("パスワードが正しくありません。大文字・小文字や前後の空白を確認して下さい。", true);
           pwInput.select();
         } else {
           setStatus(err.message || "復号に失敗しました。", true);

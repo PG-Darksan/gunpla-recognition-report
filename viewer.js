@@ -165,7 +165,7 @@ export function setupViewer({ password, fetchDecrypted }) {
         if (playing === self) el.play().catch(() => {});  // not if another one was started, or the viewer closed, meanwhile
       } catch (err) {
         play.disabled = false;
-        label.textContent = `再生できませんでした。もう一度押してください。${err?.message || ""}`;
+        label.textContent = `再生出来ませんでした。もう一度押して下さい。${err?.message || ""}`;
       }
     }
     play.addEventListener("click", () => start(0));
@@ -215,7 +215,7 @@ export function setupViewer({ password, fetchDecrypted }) {
 
   function askPassword(wrong) {
     return new Promise((resolve) => {
-      const el = message(wrong ? "パスワードが違います。もう一度入力してください。" : "この資料は別のパスワードで保護されています。資料のパスワードを入力してください。");
+      const el = message(wrong ? "パスワードが違います。もう一度入力して下さい。" : "この資料は別のパスワードで保護されています。資料のパスワードを入力して下さい。");
       const form = document.createElement("form");
       form.className = "sv-ask";
       form.innerHTML = `<input type="password" autocomplete="off" aria-label="資料のパスワード" required><button>開く</button>`;
@@ -325,7 +325,7 @@ export function setupViewer({ password, fetchDecrypted }) {
       pages.forEach((p) => observer.observe(p.el));
       track();
     } catch (err) {
-      if (my === run) message(`プレビューを表示できませんでした。${err?.message || ""}`);
+      if (my === run) message(`プレビューを表示出来ませんでした。${err?.message || ""}`);
     }
   }
 
