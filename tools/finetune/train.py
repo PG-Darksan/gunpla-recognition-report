@@ -63,7 +63,7 @@ if C['mode'] not in('frozen',):
     elif mode=='lora':
         for p in model.parameters(): p.requires_grad_(False)
         for b in model.blocks: b.attn.qkv=Lora(b.attn.qkv); b.mlp.fc1=Lora(b.mlp.fc1)
-    dim=model.num_features; proj=nn.Linear(dim,dim,bias=False)
+    dim=getattr(model,'head_hidden_size',None) or model.num_features; proj=nn.Linear(dim,dim,bias=False)
     with torch.no_grad(): proj.weight.copy_(torch.eye(dim))
     use_proj=mode=='head'; W=nn.Parameter(F.normalize(torch.randn(len(tk),dim),dim=1)); logs=nn.Parameter(torch.tensor(np.log(1/.07),dtype=torch.float32))
     def group(n):
