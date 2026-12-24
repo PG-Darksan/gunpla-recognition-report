@@ -3,9 +3,9 @@
 const PDFJS = new URL("./vendor/pdfjs/", import.meta.url).href;
 
 const DECKS = [
+  { id: "story", label: "精度検証ストーリー", url: "downloads/accuracy_verification_story_slides.pdf.enc" },
   { id: "bom2", label: "第2弾 図面から部品表", url: "releases/drawing-to-bom-part2-2026-12-24/drawing-to-bom-part2-report.pdf" },
   { id: "bom1", label: "第1弾 図面から部品表", url: "releases/drawing-to-bom-2026-12-24/drawing-to-bom-report.pdf" },
-  { id: "story", label: "精度検証ストーリー", url: "downloads/accuracy_verification_story_slides.pdf.enc" },
 ];
 const ZOOMS = [1, 1.5, 2, 3];
 
@@ -33,6 +33,22 @@ const CSS = `
 .sv-ask { display:flex; gap:8px; margin-top:14px; }
 .sv-ask input { flex:1; min-width:0; height:40px; padding:0 12px; font-size:16px; border:1px solid #cdc9be; border-radius:6px; background:#fff; color:inherit; }
 .sv-ask button { height:40px; color:#fff; background:#1d4ed8; border-color:#1d4ed8; }
+.sv-page[role=button] { cursor:pointer; }
+.sv-video { max-width:min(1280px, calc((100vh - 170px) * 16 / 9)); margin:0 auto; }
+.vp-frame { position:relative; aspect-ratio:16/9; background:#17306e; border-radius:8px; overflow:hidden; }
+.vp-frame > :is(img,video) { display:block; width:100%; height:100%; object-fit:contain; }
+.vp-play { position:absolute; inset:0; display:flex; align-items:flex-end; justify-content:center; width:100%; padding:0 12px 4.5%;
+  font-family:inherit; font-size:15px; font-weight:700; line-height:1.4; color:#fff; background:none; border:0; cursor:pointer; }
+.vp-play span { padding:9px 22px; background:#1d4ed8; border:2px solid #fff; border-radius:24px; }
+.vp-play:hover:not(:disabled) span { background:#1e40af; }
+.vp-play:disabled { cursor:progress; background:rgba(15,27,45,.5); }
+.vp-chapters { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+.vp-chapters button { min-height:34px; padding:4px 10px; font-family:inherit; font-size:13px; font-weight:600; color:#374151; background:#fff;
+  border:1px solid #cdc9be; border-radius:17px; cursor:pointer; }
+.vp-chapters button:hover:not([aria-current=true]) { background:#eef3fe; }
+.vp-chapters [aria-current=true] { color:#fff; background:#1d4ed8; border-color:#1d4ed8; }
+:is(.vp-play,.vp-chapters button,.sv-open):focus-visible { outline:3px solid #f2b705; outline-offset:2px; }
+.vp-play:focus-visible { outline-offset:-4px; }
 .sv-open { padding:4px 10px; font-size:.75rem; font-weight:700; color:#fff; background:#1d4ed8; border:1px solid #1d4ed8;
   border-radius:4px; cursor:pointer; white-space:nowrap; font-family:inherit; flex-shrink:0; }
 .sv-open:hover { background:#1e40af; }
@@ -69,12 +85,85 @@ export function setupViewer({ password, fetchDecrypted }) {
   style.textContent = CSS;
   document.head.appendChild(style);
 
+  // The report body carries one <div data-video-enc data-chapters='[[seconds, label], …]' data-video-page="n">
+  // with a poster <img>. Titles and chapters stay in the encrypted payload, not in this public file.
+  const videoBox = document.querySelector("[data-video-enc]");
+  const video = videoBox && {
+    url: videoBox.dataset.videoEnc,
+    chapters: JSON.parse(videoBox.dataset.chapters || "[]"),
+    page: Number(videoBox.dataset.videoPage),
+    poster: videoBox.querySelector("img"),
+  };
+  const decks = video ? [...DECKS.slice(0, 1), { id: "video", label: "動画" }, ...DECKS.slice(1)] : DECKS;
+  let videoSrc = null;  // decrypted once, shared by the report page and the viewer
+  function loadVideo(onProgress) {
+    videoSrc ??= fetchDecrypted(video.url, onProgress)
+      .then((buf) => URL.createObjectURL(new Blob([buf], { type: "video/mp4" })))
+      .catch((e) => { videoSrc = null; throw e; });
+    return videoSrc;
+  }
+
+  function videoPlayer() {
+    const root = document.createElement("div");
+    const frame = document.createElement("div");
+    frame.className = "vp-frame";
+    const poster = video.poster.cloneNode();
+    poster.removeAttribute("loading");
+    const play = document.createElement("button");
+    play.type = "button";
+    play.className = "vp-play";
+    const label = play.appendChild(document.createElement("span"));
+    label.textContent = "▶ 動画を再生";
+    frame.append(poster, play);
+    const list = document.createElement("div");
+    list.className = "vp-chapters";
+    const marks = video.chapters.map(([at, label]) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      b.addEventListener("click", () => start(at));
+      list.appendChild(b);
+      return { at, b };
+    });
+    root.append(frame, list);
+
+    let el = null, startAt = 0;
+    async function start(at) {
+      startAt = at;
+      if (el) { el.currentTime = at; el.play().catch(() => {}); return; }
+      if (play.disabled) return;
+      play.disabled = true;
+      label.textContent = "動画を読み込んでいます…";
+      try {
+        const src = await loadVideo((msg) => { label.textContent = msg; });
+        el = document.createElement("video");
+        Object.assign(el, { controls: true, playsInline: true, muted: true, src });
+        el.setAttribute("aria-label", poster.alt);
+        el.addEventListener("loadedmetadata", () => { if (startAt) el.currentTime = startAt; }, { once: true });
+        el.addEventListener("timeupdate", () => {
+          const now = marks.findLast((m) => el.currentTime >= m.at - 0.05);
+          marks.forEach((m) => m.b.setAttribute("aria-current", m === now));
+        });
+        frame.replaceChildren(el);
+        el.play().catch(() => {});
+      } catch (err) {
+        play.disabled = false;
+        label.textContent = `再生できませんでした。もう一度押してください。${err?.message || ""}`;
+      }
+    }
+    play.addEventListener("click", () => start(0));
+    return { root, start, pause: () => el?.pause() };
+  }
+
+  const pagePlayer = video && videoPlayer();
+  if (video) videoBox.replaceChildren(pagePlayer.root);
+
   const dlg = document.createElement("dialog");
   dlg.className = "sv";
   dlg.setAttribute("aria-label", "スライドのプレビュー");
   dlg.innerHTML = `
     <div class="sv-bar">
-      <select aria-label="資料を選ぶ">${DECKS.map((d) => `<option value="${d.id}">${d.label}</option>`).join("")}</select>
+      <select aria-label="資料を選ぶ">${decks.map((d) => `<option value="${d.id}">${d.label}</option>`).join("")}</select>
       <span class="sv-gap"></span>
       <button type="button" class="sv-step" data-act="prev" aria-label="前のページ">‹</button>
       <span class="sv-count" aria-live="polite"></span>
@@ -93,6 +182,7 @@ export function setupViewer({ password, fetchDecrypted }) {
 
   const pdfPasswords = [password];  // tried in order; entries typed in the viewer are added
   let run = 0;                      // bumps on every deck switch so stale async work stops
+  let dlgPlayer = null;
   let doc = null, pages = [], observer = null, zoom = 0, current = 1, jumpTop = -1;
 
   function message(text) {
@@ -125,12 +215,20 @@ export function setupViewer({ password, fetchDecrypted }) {
 
   async function show(id) {
     const my = ++run;
-    const deck = DECKS.find((d) => d.id === id);
+    const deck = decks.find((d) => d.id === id);
     sel.value = id;
     observer?.disconnect();
     doc?.loadingTask.destroy();
     doc = null; pages = []; current = 1; jumpTop = -1; count.textContent = "";
     updateBar();
+    dlgPlayer = null;
+    if (id === "video") {
+      dlgPlayer = videoPlayer();
+      dlgPlayer.root.className = "sv-video";
+      scroller.replaceChildren(dlgPlayer.root);
+      scroller.scrollTop = 0;
+      return;
+    }
     message("資料を読み込んでいます…");
     try {
       const [lib, data] = await Promise.all([
@@ -163,6 +261,14 @@ export function setupViewer({ password, fetchDecrypted }) {
         el.dataset.n = i + 1;
         el.setAttribute("role", "img");
         el.setAttribute("aria-label", `${i + 1} ページ目`);
+        if (id === "story" && video?.page === i + 1) {  // the PDF page only holds a still of the video
+          el.setAttribute("role", "button");
+          el.setAttribute("aria-label", "動画を再生");
+          el.tabIndex = 0;
+          const go = () => { sel.dataset.shown = "video"; show("video"); dlgPlayer.start(0); };
+          el.addEventListener("click", go);
+          el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+        }
         return { n: i + 1, el, ratio: vp.width / vp.height, task: null, near: false };
       });
       scroller.replaceChildren(...pages.map((p) => p.el));
@@ -275,7 +381,7 @@ export function setupViewer({ password, fetchDecrypted }) {
   sel.addEventListener("change", () => show(sel.value));
   scroller.addEventListener("scroll", () => requestAnimationFrame(track), { passive: true });
   dlg.addEventListener("keydown", (e) => {
-    if (e.target.matches("input, select")) return;
+    if (!pages.length || e.target.matches("input, select")) return;
     const step = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 }[e.key];
     if (step) { e.preventDefault(); goTo(current + step); }
   });
@@ -289,11 +395,13 @@ export function setupViewer({ password, fetchDecrypted }) {
   let pushed = false;
   window.addEventListener("popstate", () => { if (dlg.open) { pushed = false; dlg.close(); } });
   dlg.addEventListener("close", () => {
+    dlgPlayer?.pause();
     document.documentElement.style.overflow = "";
     if (pushed) { pushed = false; history.back(); }
   });
 
   function open(id) {
+    pagePlayer?.pause();
     if (!dlg.open) {
       dlg.showModal();
       document.documentElement.style.overflow = "hidden";
@@ -301,7 +409,7 @@ export function setupViewer({ password, fetchDecrypted }) {
       pushed = true;
     }
     scroller.focus();
-    if (id !== sel.dataset.shown || !doc) { sel.dataset.shown = id; show(id); }
+    if (id !== sel.dataset.shown || !(doc || dlgPlayer)) { sel.dataset.shown = id; show(id); }
   }
   sel.addEventListener("change", () => { sel.dataset.shown = sel.value; });
 

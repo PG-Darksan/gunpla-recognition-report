@@ -494,10 +494,11 @@
         import("./viewer.js").then(({ setupViewer }) => {
           const viewer = setupViewer({ password, fetchDecrypted });
           const bar = document.querySelector(".topbar-inner");
-          const top = viewer.openButton("スライドを見る", "bom2");
+          const top = viewer.openButton("スライドを見る", "story");
           if (bar) bar.insertBefore(top, bar.querySelector("[data-lock-btn]"));
-          const dl = document.querySelector('[data-enc-url*="accuracy_verification_story_slides"]');
-          if (dl) dl.before(viewer.openButton("ダウンロードせずに見る", "story"));
+          document.querySelectorAll("[data-open-deck]").forEach((slot) => {
+            slot.replaceChildren(viewer.openButton(slot.dataset.label, slot.dataset.openDeck));
+          });
         }).catch((e) => console.error("slide viewer failed to load", e));
 
         // Add subtle Lock button to topbar for shared PCs (visible on all report tabs)
