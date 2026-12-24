@@ -134,11 +134,14 @@ export function setupViewer({ password, fetchDecrypted }) {
       if (play.disabled) return;
       play.disabled = true;
       label.textContent = "動画を読み込んでいます…";
+      const v = document.createElement("video");
+      Object.assign(v, { controls: true, playsInline: true, poster: poster.src });
+      v.setAttribute("aria-label", poster.alt);
+      v.load();  // inside the click: lets Safari play with sound once the download has finished
       try {
         const src = await loadVideo((msg) => { label.textContent = msg; });
-        el = document.createElement("video");
-        Object.assign(el, { controls: true, playsInline: true, muted: true, src });
-        el.setAttribute("aria-label", poster.alt);
+        el = v;
+        el.src = src;
         el.addEventListener("loadedmetadata", () => { if (startAt) el.currentTime = startAt; }, { once: true });
         el.addEventListener("timeupdate", () => {
           const now = marks.findLast((m) => el.currentTime >= m.at - 0.05);
