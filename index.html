@@ -481,7 +481,28 @@
         document.head.appendChild(styleEl);
         document.title = manifest.title || "技術検証レポート";
 
-        document.body.innerHTML = manifest.body_html;
+        // With a front page in the payload, the full report waits behind it and starts on first use:
+        // its charts need a visible page to measure themselves.
+        const front = manifest.front;
+        let legacy = null, legacyStarted = false;
+        if (front) {
+          document.body.innerHTML = '<div id="front-host"></div><div id="legacy-report" hidden></div>';
+          legacy = document.getElementById("legacy-report");
+          legacy.innerHTML = manifest.body_html;
+        } else {
+          document.body.innerHTML = manifest.body_html;
+        }
+        function lock() {
+          try { sessionStorage.removeItem(SESSION_KEY); } catch (_) {}
+          location.reload();
+        }
+        function runReportScript() {
+          if (legacyStarted) return;
+          legacyStarted = true;
+          const scriptEl = document.createElement("script");
+          scriptEl.textContent = manifest.js;
+          document.body.appendChild(scriptEl);
+        }
 
         // Attach decrypted Blob URLs without triggering any network requests to assets/
         document.querySelectorAll('img[data-enc-src]').forEach((img) => {
@@ -491,7 +512,7 @@
         });
 
         // Slide preview: opens the decks in the page, no download needed
-        import("./viewer.js").then(({ setupViewer }) => {
+        const viewerReady = import("./viewer.js").then(({ setupViewer }) => {
           const viewer = setupViewer({ password, fetchDecrypted });
           const bar = document.querySelector(".topbar-inner");
           for (const [name, id] of [["動画", "videos"], ["スライド", "story"]]) {
@@ -506,7 +527,8 @@
           });
           const wanted = new URLSearchParams(location.search).get("video");
           if (wanted !== null) viewer.openVideo(wanted);
-        }).catch((e) => console.error("slide viewer failed to load", e));
+          return viewer;
+        }).catch((e) => { console.error("slide viewer failed to load", e); return null; });
 
         // Add subtle Lock button to topbar for shared PCs (visible on all report tabs)
         const topbarInner = document.querySelector(".topbar-inner");
@@ -516,17 +538,49 @@
           lockBtn.dataset.lockBtn = "";
           lockBtn.textContent = "ロック";
           lockBtn.style.cssText = "margin-left:6px;padding:4px 10px;font-size:0.75rem;font-weight:600;color:var(--ink-secondary);background:var(--surface-alt);border:1px solid var(--border);border-radius:4px;cursor:pointer;white-space:nowrap;font-family:inherit;flex-shrink:0;";
-          lockBtn.addEventListener("click", () => {
-            try { sessionStorage.removeItem(SESSION_KEY); } catch (_) {}
-            location.reload();
-          });
+          lockBtn.addEventListener("click", lock);
           topbarInner.appendChild(lockBtn);
         }
 
-        // Execute decrypted interactive report script
-        const scriptEl = document.createElement("script");
-        scriptEl.textContent = manifest.js;
-        document.body.appendChild(scriptEl);
+        if (front) mountFrontPage(); else runReportScript();
+
+        // The front page lives in a shadow root so its styles and the report's never mix.
+        function mountFrontPage() {
+          const host = document.getElementById("front-host");
+          const root = host.attachShadow({ mode: "open" });
+          root.innerHTML = `<style>${front.css}</style>${front.html}`;
+          let frontScroll = 0;
+          function showReport(on) {
+            if (legacy.hidden === !on) return;
+            if (on) frontScroll = window.scrollY;
+            host.hidden = on;
+            legacy.hidden = !on;
+            if (on) runReportScript();
+            window.scrollTo(0, on ? 0 : frontScroll);
+          }
+          const back = document.createElement("button");
+          back.type = "button";
+          back.textContent = "← まとめに戻る";
+          back.style.cssText = "display:block;width:100%;min-height:44px;font:700 15px/1.4 inherit;font-family:inherit;color:#fff;background:#1d4ed8;border:0;cursor:pointer;";
+          back.addEventListener("click", () => history.back());
+          legacy.prepend(back);
+          // Only the front page's own entry leads back to it; closing the slide viewer inside the report does not.
+          window.addEventListener("popstate", (e) => {
+            if (e.state && e.state.front) showReport(false);
+            else if (e.state && e.state.report) showReport(true);
+          });
+          const openReport = (url) => { history.pushState({ report: true }, "", url); showReport(true); };
+          new Function("root", "data", "opts", `${front.js}\nmountFront(root, data, opts);`)(root, front.data, {
+            src: (p) => assetMap[`front/${p}`] || "",
+            open: (id) => viewerReady.then((v) => { if (v) v.open(id); }),
+            legacy: () => openReport(),
+            lock,
+          });
+          // Links shared earlier point at a tab of the full report: open that directly.
+          const asked = new URLSearchParams(location.search).has("tab") || /^#(p-|parts|model)/.test(location.hash) ? location.href : null;
+          history.replaceState({ front: true }, "", asked ? location.pathname : undefined);
+          if (asked) openReport(asked);
+        }
       } catch (err) {
         if (err && err.message === "WRONG_PASSWORD") {
           try { sessionStorage.removeItem(SESSION_KEY); } catch (_) {}
