@@ -11,7 +11,7 @@ const ZOOMS = [1, 1.5, 2, 3];
 
 const CSS = `
 .sv { position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none; margin:0; padding:0; border:0;
-  background:#e7e4dc; color:#14171a; font-family:'BIZ UDPGothic','Noto Sans JP','Hiragino Sans','Yu Gothic UI',sans-serif; }
+  background:#e7e4dc; color:#14171a; font-family:'IBM Plex Sans','Noto Sans JP',-apple-system,BlinkMacSystemFont,sans-serif; }
 .sv[open] { display:flex; flex-direction:column; }
 .sv *, .sv-open { box-sizing:border-box; }
 .sv-bar { display:flex; align-items:center; gap:8px; padding:8px 12px; background:#fff; border-bottom:1px solid #cdc9be; }

@@ -1,0 +1,384 @@
+/* ==========================================================================
+   Unified Editorial Precision Add-ons:
+   - Compact Hero Quick-Link Bar
+   - Tab 4 Subtab 2: Smartphone & Display Optimization Hypothesis Lab
+   - Tab 5: Advanced Studies (Part-Diff 32-Car, Structured RAG Catalog, Drawing-to-BOM)
+   All strictly matching the Gunpla Technical Report warm light paper palette.
+   ========================================================================== */
+
+.hero-quick-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 12px 0 14px;
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: 0.82rem;
+}
+.hero-quick-label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-right: 4px;
+}
+.hero-quick-bar .sv-open {
+  padding: 5px 11px;
+  font-size: 0.78rem;
+  border-radius: 5px;
+}
+.hero-quick-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 11px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--cobalt);
+  background: var(--cobalt-soft);
+  border: 1px solid #bfdbfe;
+  border-radius: 5px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.hero-quick-link:hover {
+  background: #dbeafe;
+  border-color: var(--cobalt);
+  text-decoration: none;
+}
+.hero-quick-link.emerald {
+  color: var(--emerald);
+  background: var(--emerald-soft);
+  border-color: #99f6e4;
+}
+.hero-quick-link.emerald:hover {
+  background: #ccfbf1;
+  border-color: var(--emerald);
+}
+
+/* Status badges for hypothesis verification */
+.hyp-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 0.71rem;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+.hyp-badge.adopted { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+.hyp-badge.cond { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+.hyp-badge.rejected { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+.hyp-badge.info { background: #eff4ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+
+/* Smartphone & Display Rescue Visual Comparison Grid */
+.sd-rescue-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 12px;
+}
+.sd-rescue-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sd-rescue-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+.sd-rescue-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.35;
+}
+.sd-rescue-sub {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+}
+.sd-rescue-imgs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.sd-rescue-imgs figure {
+  margin: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  overflow: hidden;
+  text-align: center;
+}
+.sd-rescue-imgs img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  background: #fff;
+}
+.sd-rescue-imgs figcaption {
+  font-size: 0.67rem;
+  color: var(--ink-muted);
+  padding: 3px 4px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-alt);
+}
+
+/* Domain Action Guide Cards */
+.sd-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+.sd-guide-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--cobalt);
+  border-radius: var(--radius-md);
+  padding: 14px;
+}
+.sd-guide-card.emerald { border-top-color: var(--emerald); }
+.sd-guide-card.amber { border-top-color: var(--amber); }
+.sd-guide-card h4 {
+  margin: 0 0 6px;
+  font-size: 0.88rem;
+  color: var(--ink);
+}
+.sd-guide-card p, .sd-guide-card li {
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+  line-height: 1.55;
+}
+.sd-guide-card ul {
+  margin: 6px 0 0 16px;
+  padding: 0;
+}
+
+/* ==========================================================================
+   Tab 5: Advanced Studies (Part-Diff 32-Car & Structured RAG Catalog)
+   Restyled cleanly into the Gunpla Report editorial palette
+   ========================================================================== */
+.adv-chip-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.adv-chip {
+  padding: 5px 12px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.15s ease;
+}
+.adv-chip:hover {
+  border-color: var(--cobalt);
+  color: var(--cobalt);
+}
+.adv-chip.active {
+  background: var(--cobalt);
+  border-color: var(--cobalt);
+  color: #fff;
+}
+
+.adv-thumbs {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 128px;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 4px 2px 10px;
+  margin-bottom: 14px;
+}
+.adv-thumb {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  color: var(--ink);
+}
+.adv-thumb:hover { border-color: var(--cobalt); }
+.adv-thumb.active { border-color: var(--cobalt); box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.22); }
+.adv-thumb img { width: 100%; aspect-ratio: 3/2; object-fit: cover; }
+.adv-thumb span { padding: 5px 6px; font-size: 0.7rem; line-height: 1.35; }
+
+.adv-shots-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.adv-shot {
+  position: relative;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+}
+.adv-shot img { width: 100%; aspect-ratio: 3/2; object-fit: cover; }
+.adv-ring {
+  position: absolute;
+  border: 3px solid #dc2626;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1.5px #fff, inset 0 0 0 1.5px #fff;
+  pointer-events: none;
+}
+.adv-cap {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  background: rgba(20, 23, 26, 0.82);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 0 5px 0 0;
+}
+.adv-ans-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.adv-ans-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px 12px;
+  font-size: 0.8rem;
+}
+.adv-ans-box .lbl {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  margin-bottom: 4px;
+}
+
+.adv-rag-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 16px;
+}
+.adv-pin-map {
+  position: relative;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.adv-pin-map img { width: 100%; }
+.adv-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.adv-pin::before {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border-radius: 50%;
+  background: #fff;
+  border: 4px solid var(--cobalt);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+.adv-pin.active::before {
+  inset: 6px;
+  background: #fde047;
+  border-color: var(--ink);
+}
+.adv-part-card {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.adv-part-card img { width: 100%; border-radius: 6px; border: 1px solid var(--border); }
+.adv-alts-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.adv-alts-grid figure {
+  margin: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.adv-alts-grid img { width: 100%; aspect-ratio: 4/3; object-fit: cover; }
+.adv-alts-grid figcaption { font-size: 0.69rem; padding: 4px 6px; color: var(--ink-secondary); line-height: 1.35; }
+.adv-code-box {
+  background: #181c22;
+  color: #e5e7eb;
+  border-radius: 6px;
+  padding: 12px 14px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  line-height: 1.55;
+  overflow-x: auto;
+  margin: 8px 0 0;
+}
+.adv-schema-row {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 8px 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.8rem;
+}
+.adv-schema-cells {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
+}
+.adv-schema-cells span {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-size: 0.72rem;
+}
+.adv-schema-cells span.keyc {
+  background: var(--amber-soft);
+  border-color: #fcd34d;
+  font-weight: 600;
+}
+
+@media (max-width: 820px) {
+  .adv-shots-2, .adv-ans-grid, .adv-rag-cols { grid-template-columns: 1fr; }
+  .adv-schema-row { grid-template-columns: 1fr; }
+  .adv-alts-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

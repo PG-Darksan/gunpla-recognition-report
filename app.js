@@ -156,90 +156,61 @@ async function mount(index, password) {
     location.href = location.pathname;
   }
 
-  // ---- 画面を入れ替える
+  // ---- 統一デザイン版ガンプラ技術検証レポートを直接マウント（Shadow-DOMフロント層を廃止）
   $("lock-style")?.remove();
-  document.title = index.title;
-  document.body.innerHTML = '<div id="front-host"></div><div id="legacy-report" hidden></div>';
-  const host = $("front-host"), legacy = $("legacy-report");
+  document.title = index.title || "ガンプラ画像特定 技術検証レポート";
+  document.body.innerHTML = '<div id="report-root"><p style="padding:20vh 20px;text-align:center;font:600 15px/1.7 \'IBM Plex Sans\',\'Noto Sans JP\',sans-serif;color:#374151;">レポートを読み込んでいます…</p></div>';
+  const rootEl = $("report-root");
   const { setupViewer } = await import(`./viewer.js${VERSION}`);
   const viewer = setupViewer({ password, videos: front.data.videos, videoUrl, src, loadImage, fetchDecrypted });
-  const root = host.attachShadow({ mode: "open" });
-  root.innerHTML = `<style>${front.css}</style>${front.html}`;
-  watch(root);
   watch(document.body);
 
-  // ---- 詳しいレポート（開いた時に初めて読む）
-  let legacyReady = null;
-  function loadReport() {
-    return (legacyReady ??= (async () => {
-      legacy.innerHTML = '<p style="padding:20vh 20px;text-align:center;font:600 16px/1.7 sans-serif">レポートを読み込んでいます…</p>';
-      const res = await fetch(report.url);
-      if (!res.ok) throw new Error(`取得に失敗しました (HTTP ${res.status})`);
-      const r = await unpackJson(await crypto.subtle.decrypt({ name: "AES-GCM", iv: report.iv }, gcm, await res.arrayBuffer()));
-      window.__ASSET_MAP__ = new Proxy({}, { get: (_, p) => (typeof p === "string" ? src(p) : undefined) });
-      window.__PRELOADED_DATA__ = r.data;
-      window.__DOWNLOAD_ENCRYPTED_FILE__ = async (url, name, onProgress = () => {}) => {
-        const mime = { pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation", pdf: "application/pdf" }[name.split(".").pop().toLowerCase()] || "application/zip";
-        saveAs(new Blob([await fetchDecrypted(url, onProgress)], { type: mime }), name);
-        onProgress(`${name} を保存しました`);
-      };
-      window.__EXPORT_DECRYPTED_REPORT_ZIP__ = async (onProgress = () => {}) => {
-        const mb = (n) => (n / 1048576).toFixed(1);
-        const all = await GPMedia.range(images, ctr, 0, images.size, (n, t) => onProgress(`画像を読み込み中 ${mb(n)} / ${mb(t)} MB`));
-        const text = (s) => new TextEncoder().encode(s);
-        const list = [["docs/index.html", text(r.raw_index_html)], ["docs/style.css", text(r.css)], ["docs/app.js", text(r.js)],
-          ["docs/data/benchmark_data.json", text(JSON.stringify(r.data, null, 2))], ["README.md", text(r.readme_md)], ["CODEX_EVAL_GUIDE.md", text(r.codex_guide_md)],
-          ...files.map(([p, , o, n]) => [`docs/${p}`, all.subarray(o, o + n)])];
-        const zip = storeZip(list);
-        saveAs(zip, "gunpla_report_text_and_images.zip");
-        onProgress(`${list.length} ファイル（${mb(zip.size)} MB）を保存しました`);
-      };
-      document.head.appendChild(Object.assign(document.createElement("link"), { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;800&display=swap" }));
-      document.head.appendChild(document.createElement("style")).textContent = r.css;
-      legacy.innerHTML = r.body_html;
-      legacy.querySelectorAll("img[data-enc-src]").forEach((img) => { img.src = src(img.dataset.encSrc); img.removeAttribute("data-enc-src"); });
-      const back = Object.assign(document.createElement("button"), { type: "button", textContent: "← まとめに戻る" });
-      back.style.cssText = "display:block;width:100%;min-height:44px;font-weight:700;font-size:15px;font-family:inherit;color:#fff;background:#1d4ed8;border:0;cursor:pointer;";
-      back.addEventListener("click", () => history.back());
-      legacy.prepend(back);
-      const bar = legacy.querySelector(".topbar-inner");
-      if (bar) {
-        for (const [name, id] of [["動画", "story-video"], ["スライド", "story"]]) {
-          const b = viewer.openButton(name, id);
-          b.setAttribute("aria-label", `${name}を見る`);
-          b.insertAdjacentHTML("beforeend", '<span class="sv-more">を見る</span>');  // 携帯では隠す
-          bar.appendChild(b);
-        }
-        const b = Object.assign(document.createElement("button"), { type: "button", textContent: "ロック" });
-        b.style.cssText = "margin-left:6px;padding:4px 10px;font-size:0.75rem;font-weight:600;color:var(--ink-secondary);background:var(--surface-alt);border:1px solid var(--border);border-radius:4px;cursor:pointer;white-space:nowrap;font-family:inherit;flex-shrink:0;";
-        b.addEventListener("click", lock);
-        bar.appendChild(b);
-      }
-      viewer.fill(legacy);
-      document.body.appendChild(document.createElement("script")).textContent = r.js;
-    })().catch((e) => {
-      legacyReady = null;
-      legacy.innerHTML = `<p style="padding:20vh 20px;text-align:center;font:600 16px/1.7 sans-serif">レポートを開けませんでした。${e.message}</p>`;
-    }));
-  }
+  const res = await fetch(report.url);
+  if (!res.ok) throw new Error(`取得に失敗しました (HTTP ${res.status})`);
+  const r = await unpackJson(await crypto.subtle.decrypt({ name: "AES-GCM", iv: report.iv }, gcm, await res.arrayBuffer()));
+  if (r.title) document.title = r.title;
 
-  let frontScroll = 0;
-  function showReport(on) {
-    if (legacy.hidden === !on) return;
-    if (on) frontScroll = scrollY;
-    host.hidden = on;
-    legacy.hidden = !on;
-    if (on) loadReport();
-    scrollTo(0, on ? 0 : frontScroll);
-  }
-  addEventListener("popstate", (e) => { if (e.state?.front) showReport(false); else if (e.state?.report) showReport(true); });
-  const openReport = (url) => { history.pushState({ report: true }, "", url); showReport(true); };
-  new Function("root", "data", "opts", `${front.js}\nmountFront(root, data, opts);`)(root, front.data, { src: (p) => src(`front/${p}`) || src(p), open: viewer.open, legacy: () => openReport(), lock });
+  window.__ASSET_MAP__ = new Proxy({}, { get: (_, p) => (typeof p === "string" ? src(p) : undefined) });
+  window.__PRELOADED_DATA__ = r.data;
+  window.__DOWNLOAD_ENCRYPTED_FILE__ = async (url, name, onProgress = () => {}) => {
+    const mime = { pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation", pdf: "application/pdf" }[name.split(".").pop().toLowerCase()] || "application/zip";
+    saveAs(new Blob([await fetchDecrypted(url, onProgress)], { type: mime }), name);
+    onProgress(`${name} を保存しました`);
+  };
+  window.__EXPORT_DECRYPTED_REPORT_ZIP__ = async (onProgress = () => {}) => {
+    const mb = (n) => (n / 1048576).toFixed(1);
+    const all = await GPMedia.range(images, ctr, 0, images.size, (n, t) => onProgress(`画像を読み込み中 ${mb(n)} / ${mb(t)} MB`));
+    const text = (s) => new TextEncoder().encode(s);
+    const list = [["docs/index.html", text(r.raw_index_html)], ["docs/style.css", text(r.css)], ["docs/app.js", text(r.js)],
+      ["docs/data/benchmark_data.json", text(JSON.stringify(r.data, null, 2))], ["README.md", text(r.readme_md)], ["CODEX_EVAL_GUIDE.md", text(r.codex_guide_md)],
+      ...files.map(([p, , o, n]) => [`docs/${p}`, all.subarray(o, o + n)])];
+    const zip = storeZip(list);
+    saveAs(zip, "gunpla_report_text_and_images.zip");
+    onProgress(`${list.length} ファイル（${mb(zip.size)} MB）を保存しました`);
+  };
 
-  // 以前に配ったリンク：?tab=… は詳しいレポートのその場所、?video=… はその動画を開く
-  const query = new URLSearchParams(location.search), asked = query.has("tab") || /^#(p-|parts|model)/.test(location.hash) ? location.href : null;
-  history.replaceState({ front: true }, "", asked ? location.pathname : undefined);
-  if (asked) openReport(asked);
+  document.head.appendChild(document.createElement("style")).textContent = r.css;
+  rootEl.innerHTML = r.body_html;
+  rootEl.querySelectorAll("img[data-enc-src]").forEach((img) => { img.src = src(img.dataset.encSrc); img.removeAttribute("data-enc-src"); });
+
+  const bar = rootEl.querySelector(".topbar-inner");
+  if (bar) {
+    for (const [name, id] of [["動画", "story-video"], ["スライド", "story"]]) {
+      const b = viewer.openButton(name, id);
+      b.setAttribute("aria-label", `${name}を見る`);
+      b.insertAdjacentHTML("beforeend", '<span class="sv-more">を見る</span>');
+      bar.appendChild(b);
+    }
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: "ロック" });
+    b.style.cssText = "margin-left:6px;padding:4px 10px;font-size:0.75rem;font-weight:600;color:var(--ink-secondary);background:var(--surface-alt);border:1px solid var(--border);border-radius:4px;cursor:pointer;white-space:nowrap;font-family:inherit;flex-shrink:0;";
+    b.addEventListener("click", lock);
+    bar.appendChild(b);
+  }
+  viewer.fill(rootEl);
+  document.body.appendChild(document.createElement("script")).textContent = r.js;
+
+  // ?video=<id> リンク互換（story / dev / bom1 / bom2）
+  const query = new URLSearchParams(location.search);
   if (query.has("video")) viewer.openVideo(query.get("video"));
 }
 

@@ -3,41 +3,79 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>閲覧 — 技術検証レポート</title>
+  <title>閲覧認証 — ガンプラ画像特定 技術検証レポート</title>
   <meta name="robots" content="noindex, nofollow">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;800&display=swap" rel="stylesheet">
   <style>body { margin: 0; }</style>
   <style id="lock-style">
     * { box-sizing: border-box; }
-    body { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 420px); place-content: center; padding: 24px 16px; background: #f1f3f6; color: #14171a;
-      font: 16px/1.7 'BIZ UDPGothic', 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic UI', sans-serif; }
-    .lock-card { padding: 28px 24px; background: #fff; border: 1px solid #d5dae1; border-radius: 8px; }
-    h1 { margin: 0 0 18px; font-size: 22px; line-height: 1.4; }
-    .field-label { display: block; margin-bottom: 6px; font-size: 15px; font-weight: 700; }
+    body {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: minmax(0, 440px);
+      place-content: center;
+      padding: 24px 16px;
+      background: #faf9f6;
+      color: #14171a;
+      font-family: 'IBM Plex Sans', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .lock-card {
+      padding: 30px 26px;
+      background: #ffffff;
+      border: 1px solid #e2dfd7;
+      border-radius: 12px;
+      box-shadow: 0 8px 28px rgba(20, 23, 26, 0.06);
+    }
+    .lock-badge {
+      display: inline-block;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: #1d4ed8;
+      margin-bottom: 10px;
+    }
+    h1 { margin: 0 0 8px; font-size: 1.32rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.35; }
+    .lock-desc { margin: 0 0 20px; font-size: 0.85rem; color: #374151; line-height: 1.6; }
+    .field-label { display: block; margin-bottom: 6px; font-size: 0.82rem; font-weight: 600; color: #374151; }
     .pw-row { display: flex; gap: 8px; }
-    .pw-row input { flex: 1; min-width: 0; min-height: 48px; padding: 0 12px; font: inherit; color: inherit; background: #fff; border: 1px solid #8a94a3; border-radius: 6px; }
-    .pw-row button { padding: 0 14px; font: inherit; font-size: 15px; color: #14171a; background: #f1f3f6; border: 1px solid #d5dae1; border-radius: 6px; cursor: pointer; white-space: nowrap; }
-    .remember-row { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 8px 0; font-size: 15px; cursor: pointer; }
-    .remember-row input { width: 20px; height: 20px; margin: 0; }
-    .unlock-btn { width: 100%; min-height: 48px; font: inherit; font-weight: 700; color: #fff; background: #1d4ed8; border: 0; border-radius: 6px; cursor: pointer; }
+    .pw-row input {
+      flex: 1; min-width: 0; min-height: 44px; padding: 0 12px;
+      font-family: 'IBM Plex Mono', monospace; font-size: 0.95rem;
+      color: #14171a; background: #faf9f6; border: 1px solid #cdc9be; border-radius: 6px;
+    }
+    .pw-row input:focus { background: #fff; border-color: #1d4ed8; box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12); outline: none; }
+    .pw-row button {
+      padding: 0 14px; font-family: inherit; font-size: 0.82rem; font-weight: 600;
+      color: #374151; background: #f3f1ec; border: 1px solid #e2dfd7; border-radius: 6px; cursor: pointer; white-space: nowrap;
+    }
+    .pw-row button:hover { background: #e8e4db; }
+    .remember-row { display: flex; align-items: center; gap: 10px; min-height: 40px; margin: 10px 0 14px; font-size: 0.82rem; color: #5b6673; cursor: pointer; }
+    .remember-row input { width: 17px; height: 17px; margin: 0; }
+    .unlock-btn {
+      width: 100%; min-height: 44px; font-family: inherit; font-size: 0.92rem; font-weight: 700;
+      color: #fff; background: #1d4ed8; border: 0; border-radius: 6px; cursor: pointer;
+    }
+    .unlock-btn:hover { background: #1e40af; }
     .unlock-btn:disabled { opacity: .65; cursor: wait; }
     :is(input, button):focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; }
-    .status-msg { min-height: 1.7em; margin-top: 12px; font-size: 15px; color: #4b5563; }
-    .status-msg.err { color: #b42318; font-weight: 700; }
+    .status-msg { min-height: 1.5em; margin-top: 12px; font-size: 0.82rem; color: #4b5563; }
+    .status-msg.err { color: #c81e1e; font-weight: 700; }
     .auto .lock-card > :not(form), .auto form > :not(.status-msg) { display: none; }
-    .auto .lock-card { background: none; border: 0; text-align: center; }
+    .auto .lock-card { background: none; border: 0; box-shadow: none; text-align: center; }
   </style>
   <script>
-    // パスワードを保存してある端末では、入力欄を出さずにそのまま開く
-    try { if (sessionStorage.getItem("gp_report_pw_v1") || localStorage.getItem("gp_report_last_ok_pw_v1")) document.documentElement.classList.add("auto"); } catch { /* 保存出来ない設定のブラウザ */ }
+    try { if (sessionStorage.getItem("gp_report_pw_v1") || localStorage.getItem("gp_report_last_ok_pw_v1")) document.documentElement.classList.add("auto"); } catch {}
   </script>
 </head>
 <body>
   <div class="lock-card" id="lock-card">
-    <h1>技術検証レポート</h1>
+    <div class="lock-badge">AES-256-GCM · PROTECTED REPORT</div>
+    <h1>ガンプラ画像特定 技術検証レポート</h1>
+    <p class="lock-desc">本文・全検証データ・画像・動画は AES-256 で暗号化されています。閲覧パスワードを入力してブラウザ内で復号して下さい。</p>
     <form id="unlock-form">
       <label class="field-label" for="pw-input">閲覧パスワード</label>
       <div class="pw-row">
@@ -45,12 +83,12 @@
         <button type="button" id="toggle-pw">表示</button>
       </div>
       <label class="remember-row"><input type="checkbox" id="save-pw" checked>この端末に覚えさせ、次から入力しない</label>
-      <button class="unlock-btn" id="unlock-btn">開く</button>
+      <button class="unlock-btn" id="unlock-btn">復号して閲覧する</button>
       <div class="status-msg" id="status-msg" role="status" aria-live="polite"></div>
     </form>
     <noscript>このページを見るには JavaScript を有効にして下さい。</noscript>
   </div>
-  <script src="media.js?v=1"></script>
-  <script type="module" src="app.js?v=1"></script>
+  <script src="media.js?v=2"></script>
+  <script type="module" src="app.js?v=2"></script>
 </body>
 </html>
