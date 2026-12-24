@@ -3,15 +3,15 @@
 const PDFJS = new URL("./vendor/pdfjs/", import.meta.url).href;
 
 const DECKS = [
-  { id: "story", label: "精度検証ストーリー", url: "downloads/accuracy_verification_story_slides.pdf.enc" },
-  { id: "bom1", label: "第1弾 図面から部品表", url: "releases/drawing-to-bom-2026-12-24/drawing-to-bom-report.pdf" },
-  { id: "bom2", label: "第2弾 図面から部品表", url: "releases/drawing-to-bom-part2-2026-12-24/drawing-to-bom-part2-report.pdf" },
+  { id: "story", label: "写真から型番・部品を当てる", url: "downloads/accuracy_verification_story_slides.pdf.enc" },
+  { id: "bom1", label: "図面から部品表 プラモデル編", url: "releases/drawing-to-bom-2026-12-24/drawing-to-bom-report.pdf" },
+  { id: "bom2", label: "図面から部品表 産業用ロボット編", url: "releases/drawing-to-bom-part2-2026-12-24/drawing-to-bom-part2-report.pdf" },
 ];
 const ZOOMS = [1, 1.5, 2, 3];
 
 const CSS = `
 .sv { position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none; margin:0; padding:0; border:0;
-  background:#e7e4dc; color:#14171a; font-family:'IBM Plex Sans','Noto Sans JP',-apple-system,BlinkMacSystemFont,sans-serif; }
+  background:#e7e4dc; color:#14171a; font-family:'BIZ UDPGothic','Noto Sans JP','Hiragino Sans','Yu Gothic UI',sans-serif; }
 .sv[open] { display:flex; flex-direction:column; }
 .sv *, .sv-open { box-sizing:border-box; }
 .sv-bar { display:flex; align-items:center; gap:8px; padding:8px 12px; background:#fff; border-bottom:1px solid #cdc9be; }
@@ -25,6 +25,7 @@ const CSS = `
 .sv-bar button:disabled { opacity:.4; cursor:default; }
 .sv :is(button,select,input):focus-visible { outline:2px solid #1d4ed8; outline-offset:2px; }
 .sv-gap { flex:1; }
+.sv.is-video :is(.sv-count,[data-act]:not([data-act=close])) { display:none; }
 .sv-count { min-width:58px; text-align:center; font-size:14px; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .sv-scroll { flex:1; overflow:auto; overscroll-behavior:contain; padding:16px 12px 32px; outline:none; }
 .sv-page { display:block; margin:0 auto 14px; background:#fff; box-shadow:0 1px 4px rgba(20,23,26,.18); }
@@ -34,12 +35,6 @@ const CSS = `
 .sv-ask input { flex:1; min-width:0; height:40px; padding:0 12px; font-size:16px; border:1px solid #cdc9be; border-radius:6px; background:#fff; color:inherit; }
 .sv-ask button { height:40px; color:#fff; background:#1d4ed8; border-color:#1d4ed8; }
 .sv-page[role=button] { cursor:pointer; }
-.sv-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr)); gap:20px; max-width:1180px; margin:12px auto 0; }
-.sv-list button { padding:0; font-family:inherit; text-align:left; color:inherit; background:#fff; border:1px solid #cdc9be; border-radius:8px; overflow:hidden; cursor:pointer; }
-.sv-list button:hover { border-color:#1d4ed8; }
-.sv-list img { display:block; width:100%; aspect-ratio:16/9; object-fit:cover; }
-.sv-list span { display:block; padding:12px 14px; font-size:15px; font-weight:700; line-height:1.5; }
-.sv-list small { display:block; font-size:13px; font-weight:600; color:#1d4ed8; }
 .sv-video { max-width:min(1280px, calc((100vh - 170px) * 16 / 9)); margin:0 auto; }
 .vp-frame { position:relative; aspect-ratio:16/9; background:#17306e; border-radius:8px; overflow:hidden; }
 .vp-frame > :is(img,video) { display:block; width:100%; height:100%; object-fit:contain; }
@@ -86,44 +81,32 @@ function loadPdfjs() {
 /**
  * @param {object} ctx
  * @param {string} ctx.password password that unlocked the report
+ * @param {{id: string, title: string, file: string, poster: string, chapters: [number, string][], page?: number}[]} ctx.videos
+ * @param {(file: string, onProgress: (msg: string) => void) => Promise<string>} ctx.videoUrl address a <video> can play
+ * @param {(path: string) => string} ctx.src address of an image, loaded when it comes near the screen
+ * @param {(path: string) => Promise<string>} ctx.loadImage address of an image that is already loaded
  * @param {(url: string, onProgress: (msg: string) => void) => Promise<ArrayBuffer>} ctx.fetchDecrypted
  */
-export function setupViewer({ password, fetchDecrypted }) {
+export function setupViewer({ password, videos: list, videoUrl, src, loadImage, fetchDecrypted }) {
   const style = document.createElement("style");
   style.textContent = CSS;
   document.head.appendChild(style);
 
-  // The report body carries one <div data-video-enc data-deck="id" data-chapters='[[seconds, label], …]' data-video-page="n">
-  // with a poster <img> per video. Titles and chapters stay in the encrypted payload, not in this public file.
-  const videos = new Map([...document.querySelectorAll("[data-video-enc]")].map((box) => [box.dataset.deck || "story", {
-    box,
-    url: box.dataset.videoEnc,
-    chapters: JSON.parse(box.dataset.chapters || "[]"),
-    page: Number(box.dataset.videoPage),
-    poster: box.querySelector("img"),
-    src: null,  // decrypted once, shared by the report page and the viewer
-  }]));
-  const videoDecks = DECKS.filter((d) => videos.has(d.id)).map((d) => ({ id: `${d.id}-video`, title: d.label, label: `動画 ${d.label}`, video: videos.get(d.id) }));
-  const decks = [...DECKS, ...(videoDecks.length ? [{ id: "videos", label: "動画の一覧", list: true }] : []), ...videoDecks];
-  function loadVideo(video, onProgress) {
-    video.src ??= fetchDecrypted(video.url, onProgress)
-      .then((buf) => URL.createObjectURL(new Blob([buf], { type: "video/mp4" })))
-      .catch((e) => { video.src = null; throw e; });
-    return video.src;
-  }
+  const videos = new Map(list.map((v) => [v.id, v]));
+  const videoDecks = list.map((v) => ({ id: `${v.id}-video`, label: v.title, video: v }));
+  const decks = [...DECKS, ...videoDecks];
 
   let playing = null;  // only one video makes sound at a time
   function videoPlayer(video) {
     const root = document.createElement("div");
     const frame = document.createElement("div");
     frame.className = "vp-frame";
-    const poster = video.poster.cloneNode();
-    poster.removeAttribute("loading");
+    const poster = Object.assign(document.createElement("img"), { alt: `動画: ${video.title}`, src: src(video.poster) });
     const play = document.createElement("button");
     play.type = "button";
     play.className = "vp-play";
     const label = play.appendChild(document.createElement("span"));
-    label.textContent = "▶ 動画を再生";
+    label.textContent = `▶ 再生する（${video.length}）`;
     frame.append(poster, play);
     const list = document.createElement("div");
     list.className = "vp-chapters";
@@ -137,7 +120,7 @@ export function setupViewer({ password, fetchDecrypted }) {
     });
     root.append(frame, list);
 
-    let el = null, startAt = 0;
+    let el = null, startAt = 0, resumeAt = 0;
     const self = { root, start, pause: () => el?.pause() };
     async function start(at) {
       if (playing !== self) playing?.pause();
@@ -146,15 +129,24 @@ export function setupViewer({ password, fetchDecrypted }) {
       if (el) { el.currentTime = at; el.play().catch(() => {}); return; }
       if (play.disabled) return;
       play.disabled = true;
-      label.textContent = "動画を読み込んでいます…";
+      label.textContent = "動画を準備しています…";
       const v = document.createElement("video");
-      Object.assign(v, { controls: true, playsInline: true, poster: poster.src });
+      Object.assign(v, { controls: true, playsInline: true, preload: "auto" });
       v.setAttribute("aria-label", poster.alt);
-      v.load();  // inside the click: lets Safari play with sound once the download has finished
+      loadImage(video.poster).then((url) => { v.poster = url; }, () => {});
+      v.load();  // inside the click: lets Safari play with sound even if the address comes a little later
       try {
-        const src = await loadVideo(video, (msg) => { label.textContent = msg; });
+        const url = await videoUrl(video.file, (msg) => { label.textContent = msg; });
         el = v;
-        el.src = src;
+        el.src = url;
+        el.addEventListener("error", () => {  // e.g. the connection dropped: offer to continue from here
+          if (el !== v) return;
+          resumeAt = v.currentTime || startAt;
+          el = null;
+          play.disabled = false;
+          label.textContent = "読み込めませんでした。押すと続きから再生します";
+          frame.replaceChildren(poster, play);
+        });
         el.addEventListener("loadedmetadata", () => { if (startAt) el.currentTime = startAt; }, { once: true });
         el.addEventListener("timeupdate", () => {
           const now = marks.findLast((m) => el.currentTime >= m.at - 0.05);
@@ -168,21 +160,25 @@ export function setupViewer({ password, fetchDecrypted }) {
         label.textContent = `再生出来ませんでした。もう一度押して下さい。${err?.message || ""}`;
       }
     }
-    play.addEventListener("click", () => start(0));
+    play.addEventListener("click", () => start(resumeAt));
     return self;
   }
 
-  for (const v of videos.values()) v.box.replaceChildren(videoPlayer(v).root);
+  // Boxes and buttons written in the report body: <div data-video="id">, <span data-open-deck="id" data-label="…">
+  function fill(root) {
+    root.querySelectorAll("[data-video]").forEach((box) => { if (videos.has(box.dataset.video)) box.replaceChildren(videoPlayer(videos.get(box.dataset.video)).root); });
+    root.querySelectorAll("[data-open-deck]").forEach((slot) => slot.replaceWith(openButton(slot.dataset.label, slot.dataset.openDeck)));
+  }
 
   function stopVideo() { playing?.pause(); playing = null; }
 
   const dlg = document.createElement("dialog");
   dlg.className = "sv";
   dlg.setAttribute("aria-label", "スライドと動画");
-  const options = (list) => list.map((d) => `<option value="${d.id}">${d.label}</option>`).join("");
+  const options = (group) => group.map((d) => `<option value="${d.id}">${d.label}</option>`).join("");
   dlg.innerHTML = `
     <div class="sv-bar">
-      <select aria-label="資料を選ぶ"><optgroup label="スライド">${options(DECKS)}</optgroup>${videoDecks.length ? `<optgroup label="動画">${options(decks.slice(DECKS.length))}</optgroup>` : ""}</select>
+      <select aria-label="資料を選ぶ"><optgroup label="動画">${options(videoDecks)}</optgroup><optgroup label="スライド">${options(DECKS)}</optgroup></select>
       <span class="sv-gap"></span>
       <button type="button" class="sv-step" data-act="prev" aria-label="前のページ">‹</button>
       <span class="sv-count" aria-live="polite"></span>
@@ -235,6 +231,7 @@ export function setupViewer({ password, fetchDecrypted }) {
   async function show(id) {
     const my = ++run;
     const deck = decks.find((d) => d.id === id);
+    dlg.classList.toggle("is-video", !!deck.video);
     sel.value = id;
     observer?.disconnect();
     doc?.loadingTask.destroy();
@@ -242,27 +239,6 @@ export function setupViewer({ password, fetchDecrypted }) {
     updateBar();
     stopVideo();
     dlgPlayer = null;
-    if (deck.list) {
-      const list = document.createElement("div");
-      list.className = "sv-list";
-      list.append(...videoDecks.map((d) => {
-        const b = document.createElement("button");
-        const img = d.video.poster.cloneNode();
-        const text = document.createElement("span");
-        const go = document.createElement("small");
-        b.type = "button";
-        img.removeAttribute("loading");
-        img.alt = "";
-        go.textContent = `▶ 再生する${d.video.box.dataset.length ? `（${d.video.box.dataset.length}）` : ""}`;
-        text.append(d.title, go);
-        b.append(img, text);
-        b.addEventListener("click", () => playVideo(d.id));
-        return b;
-      }));
-      scroller.replaceChildren(list);
-      scroller.scrollTop = 0;
-      return;
-    }
     if (deck.video) {
       dlgPlayer = videoPlayer(deck.video);
       dlgPlayer.root.className = "sv-video";
@@ -469,9 +445,9 @@ export function setupViewer({ password, fetchDecrypted }) {
     b.addEventListener("click", () => open(id));
     return b;
   }
-  // ?video=story|bom1|bom2 in the address opens that video; any other value opens the list.
+  // ?video=<id> in the address opens that video
   function openVideo(name) {
-    if (videos.size) open(videos.has(name) ? `${name}-video` : "videos");
+    if (videos.has(name)) open(`${name}-video`);
   }
-  return { open, openButton, openVideo, hasVideos: videos.size > 0 };
+  return { open, openButton, openVideo, fill };
 }
