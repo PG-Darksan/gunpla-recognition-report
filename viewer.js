@@ -4,8 +4,8 @@ const PDFJS = new URL("./vendor/pdfjs/", import.meta.url).href;
 
 const DECKS = [
   { id: "story", label: "精度検証ストーリー", url: "downloads/accuracy_verification_story_slides.pdf.enc" },
-  { id: "bom2", label: "第2弾 図面から部品表", url: "releases/drawing-to-bom-part2-2026-12-24/drawing-to-bom-part2-report.pdf" },
   { id: "bom1", label: "第1弾 図面から部品表", url: "releases/drawing-to-bom-2026-12-24/drawing-to-bom-report.pdf" },
+  { id: "bom2", label: "第2弾 図面から部品表", url: "releases/drawing-to-bom-part2-2026-12-24/drawing-to-bom-part2-report.pdf" },
 ];
 const ZOOMS = [1, 1.5, 2, 3];
 
@@ -34,6 +34,12 @@ const CSS = `
 .sv-ask input { flex:1; min-width:0; height:40px; padding:0 12px; font-size:16px; border:1px solid #cdc9be; border-radius:6px; background:#fff; color:inherit; }
 .sv-ask button { height:40px; color:#fff; background:#1d4ed8; border-color:#1d4ed8; }
 .sv-page[role=button] { cursor:pointer; }
+.sv-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr)); gap:20px; max-width:1180px; margin:12px auto 0; }
+.sv-list button { padding:0; font-family:inherit; text-align:left; color:inherit; background:#fff; border:1px solid #cdc9be; border-radius:8px; overflow:hidden; cursor:pointer; }
+.sv-list button:hover { border-color:#1d4ed8; }
+.sv-list img { display:block; width:100%; aspect-ratio:16/9; object-fit:cover; }
+.sv-list span { display:block; padding:12px 14px; font-size:15px; font-weight:700; line-height:1.5; }
+.sv-list small { display:block; font-size:13px; font-weight:600; color:#1d4ed8; }
 .sv-video { max-width:min(1280px, calc((100vh - 170px) * 16 / 9)); margin:0 auto; }
 .vp-frame { position:relative; aspect-ratio:16/9; background:#17306e; border-radius:8px; overflow:hidden; }
 .vp-frame > :is(img,video) { display:block; width:100%; height:100%; object-fit:contain; }
@@ -52,8 +58,10 @@ const CSS = `
 .sv-open { padding:4px 10px; font-size:.75rem; font-weight:700; color:#fff; background:#1d4ed8; border:1px solid #1d4ed8;
   border-radius:4px; cursor:pointer; white-space:nowrap; font-family:inherit; flex-shrink:0; }
 .sv-open:hover { background:#1e40af; }
+.topbar-inner > :not(.sv-open) + .sv-open { margin-left:auto; }
+@media (min-width:761px) { .topbar-inner > .sv-open + .sv-open { margin-left:-10px; } }
 @media (max-width:760px) {
-  .topbar-inner > div:not([class]) { display:none; }
+  .topbar-inner > div:not([class]), .sv-more { display:none; }
   .topbar-inner .brand { flex:1; min-width:0; }
   .topbar-inner .brand-mark { flex-shrink:0; }
   .topbar-inner .brand span:last-child { overflow:hidden; text-overflow:ellipsis; }
@@ -95,7 +103,8 @@ export function setupViewer({ password, fetchDecrypted }) {
     poster: box.querySelector("img"),
     src: null,  // decrypted once, shared by the report page and the viewer
   }]));
-  const decks = DECKS.flatMap((d) => videos.has(d.id) ? [d, { id: `${d.id}-video`, label: `動画 ${d.label}`, video: videos.get(d.id) }] : [d]);
+  const videoDecks = DECKS.filter((d) => videos.has(d.id)).map((d) => ({ id: `${d.id}-video`, title: d.label, label: `動画 ${d.label}`, video: videos.get(d.id) }));
+  const decks = [...DECKS, ...(videoDecks.length ? [{ id: "videos", label: "動画の一覧", list: true }] : []), ...videoDecks];
   function loadVideo(video, onProgress) {
     video.src ??= fetchDecrypted(video.url, onProgress)
       .then((buf) => URL.createObjectURL(new Blob([buf], { type: "video/mp4" })))
@@ -169,10 +178,11 @@ export function setupViewer({ password, fetchDecrypted }) {
 
   const dlg = document.createElement("dialog");
   dlg.className = "sv";
-  dlg.setAttribute("aria-label", "スライドのプレビュー");
+  dlg.setAttribute("aria-label", "スライドと動画");
+  const options = (list) => list.map((d) => `<option value="${d.id}">${d.label}</option>`).join("");
   dlg.innerHTML = `
     <div class="sv-bar">
-      <select aria-label="資料を選ぶ">${decks.map((d) => `<option value="${d.id}">${d.label}</option>`).join("")}</select>
+      <select aria-label="資料を選ぶ"><optgroup label="スライド">${options(DECKS)}</optgroup>${videoDecks.length ? `<optgroup label="動画">${options(decks.slice(DECKS.length))}</optgroup>` : ""}</select>
       <span class="sv-gap"></span>
       <button type="button" class="sv-step" data-act="prev" aria-label="前のページ">‹</button>
       <span class="sv-count" aria-live="polite"></span>
@@ -232,6 +242,27 @@ export function setupViewer({ password, fetchDecrypted }) {
     updateBar();
     stopVideo();
     dlgPlayer = null;
+    if (deck.list) {
+      const list = document.createElement("div");
+      list.className = "sv-list";
+      list.append(...videoDecks.map((d) => {
+        const b = document.createElement("button");
+        const img = d.video.poster.cloneNode();
+        const text = document.createElement("span");
+        const go = document.createElement("small");
+        b.type = "button";
+        img.removeAttribute("loading");
+        img.alt = "";
+        go.textContent = `▶ 再生する${d.video.box.dataset.length ? `（${d.video.box.dataset.length}）` : ""}`;
+        text.append(d.title, go);
+        b.append(img, text);
+        b.addEventListener("click", () => playVideo(d.id));
+        return b;
+      }));
+      scroller.replaceChildren(list);
+      scroller.scrollTop = 0;
+      return;
+    }
     if (deck.video) {
       dlgPlayer = videoPlayer(deck.video);
       dlgPlayer.root.className = "sv-video";
@@ -275,7 +306,7 @@ export function setupViewer({ password, fetchDecrypted }) {
           el.setAttribute("role", "button");
           el.setAttribute("aria-label", "動画を再生");
           el.tabIndex = 0;
-          const go = () => { sel.dataset.shown = `${id}-video`; show(`${id}-video`); dlgPlayer.start(0); };
+          const go = () => playVideo(`${id}-video`);
           el.addEventListener("click", go);
           el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
         }
@@ -296,6 +327,12 @@ export function setupViewer({ password, fetchDecrypted }) {
     } catch (err) {
       if (my === run) message(`プレビューを表示できませんでした。${err?.message || ""}`);
     }
+  }
+
+  function playVideo(id) {
+    sel.dataset.shown = id;
+    show(id);
+    dlgPlayer.start(0);
   }
 
   function clear(p) {
@@ -419,6 +456,7 @@ export function setupViewer({ password, fetchDecrypted }) {
       pushed = true;
     }
     scroller.focus();
+    if (videoDecks.some((d) => d.id === id)) { playVideo(id); return; }
     if (id !== sel.dataset.shown || !(doc || dlgPlayer)) { sel.dataset.shown = id; show(id); }
   }
   sel.addEventListener("change", () => { sel.dataset.shown = sel.value; });
@@ -431,5 +469,9 @@ export function setupViewer({ password, fetchDecrypted }) {
     b.addEventListener("click", () => open(id));
     return b;
   }
-  return { open, openButton };
+  // ?video=story|bom1|bom2 in the address opens that video; any other value opens the list.
+  function openVideo(name) {
+    if (videos.size) open(videos.has(name) ? `${name}-video` : "videos");
+  }
+  return { open, openButton, openVideo, hasVideos: videos.size > 0 };
 }

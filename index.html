@@ -494,11 +494,18 @@
         import("./viewer.js").then(({ setupViewer }) => {
           const viewer = setupViewer({ password, fetchDecrypted });
           const bar = document.querySelector(".topbar-inner");
-          const top = viewer.openButton("スライドを見る", "story");
-          if (bar) bar.insertBefore(top, bar.querySelector("[data-lock-btn]"));
+          for (const [name, id] of [["動画", "videos"], ["スライド", "story"]]) {
+            if (!bar || (id === "videos" && !viewer.hasVideos)) continue;
+            const b = viewer.openButton(name, id);
+            b.setAttribute("aria-label", `${name}を見る`);
+            b.insertAdjacentHTML("beforeend", '<span class="sv-more">を見る</span>');  // hidden on phones
+            bar.insertBefore(b, bar.querySelector("[data-lock-btn]"));
+          }
           document.querySelectorAll("[data-open-deck]").forEach((slot) => {
             slot.replaceChildren(viewer.openButton(slot.dataset.label, slot.dataset.openDeck));
           });
+          const wanted = new URLSearchParams(location.search).get("video");
+          if (wanted !== null) viewer.openVideo(wanted);
         }).catch((e) => console.error("slide viewer failed to load", e));
 
         // Add subtle Lock button to topbar for shared PCs (visible on all report tabs)
