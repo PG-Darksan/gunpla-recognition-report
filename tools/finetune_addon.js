@@ -34,6 +34,41 @@ function renderFinetuneOverview(S) {
   setHtml("ov-ft-note", O.note_html);
 }
 
+// モデルの構造と、学習した層の図解（finetune_study.arch）
+function renderFinetuneArch(S) {
+  const A = S.arch;
+  ["ft-arch", "ft-arch2", "ov-ft-arch-btn"].forEach((id) => { if ($(id)) $(id).hidden = !A; });
+  if (!A || !$("ft-arch-models")) return;
+  const pct = (v) => `${Number(v).toFixed(1)}%`;
+  const box = (c, stage) => `<div class="fa-box ${c.c}">${stage ? `<span class="fa-stage">${esc(stage)}</span>` : ""}
+    ${c.bars ? `<span class="fa-bars" aria-hidden="true">${"<i></i>".repeat(c.bars)}</span>` : ""}
+    ${c.t ? `<b>${esc(c.t)}</b>` : ""}${c.s ? `<small>${esc(c.s)}</small>` : ""}${c.n ? `<em>${esc(c.n)}</em>` : ""}${c.diff ? `<span class="fa-diff">違い</span>` : ""}</div>`;
+  setHtml("ft-arch-lead", A.lead_html);
+  setHtml("ft-arch-models", `<div class="fa-row fa-heads" aria-hidden="true"><div>モデル</div>${A.stages.map((s) => `<div>${esc(s)}</div>`).join("")}</div>` + A.models.map((m) => {
+    const scores = m.keys.map((k) => S.models.find((x) => x.name === k)).filter(Boolean)
+      .map((x) => `<span>${m.keys.length > 1 ? `${esc(x.name.split(" ")[0])} ` : ""}${pct(x.before.macro)} → <strong>${pct(x.after.macro)}</strong></span>`).join("");
+    return `<section class="fa-row" aria-label="${esc(m.name)}"><div class="fa-model"><h5>${esc(m.name)}</h5><p class="fa-total">${esc(m.total)}</p><p>${esc(m.pre)}</p><p class="fa-score">1位正解率（582択）${scores}</p></div>${m.cells.map((c, i) => box(c, A.stages[i])).join("")}</section>`;
+  }).join(""));
+  const flow = (items) => items.map((c) => (c.items ? `<div class="fa-group${c.back ? " back" : ""}"><span class="fa-label">${esc(c.label)}</span>${c.items.map((x) => box(x)).join("")}</div>` : box(c))).join("");
+  setHtml("ft-arch-block", flow(A.block.flow));
+  setHtml("ft-arch-block-note", A.block.note_html);
+  setHtml("ft-arch-train", flow(A.training.flow));
+  setHtml("ft-arch-train-note", A.training.note_html);
+  // 14本＝入口・12段・正規化、15本目＝後から足した変換
+  const on = { full: (i) => i < 14, last: (i) => i > 8 && i < 14, head: (i) => i === 14, lora: () => false };
+  setHtml("ft-arch-ranges", A.ranges.items.map((r, k) => {
+    const res = S.conditions[A.ranges.ref].items[k];
+    const rows = Array.from({ length: 15 }, (_, i) => `<i class="${i === 14 && r.kind !== "head" ? "blank" : on[r.kind](i) ? "train" : r.kind === "lora" && i > 0 && i < 13 ? "lora" : "frozen"}"></i>`).join("");
+    return `<div><h5>${esc(r.name)}</h5><div class="fa-stack" role="img" aria-label="${esc(`${r.name}：${r.note}`)}">${rows}</div><p>${esc(r.note)}</p><p class="fa-total">${esc(r.count)}</p><p class="fa-rate">1位正解率（4条件の平均）</p><p class="fa-big">${pct(res.macro)}</p><p>背景差し替え（T3）だけなら ${pct(res.tiers[2])}</p></div>`;
+  }).join(""));
+  setHtml("ft-arch-ranges-note", A.ranges.note_html);
+  setHtml("ft-arch-basis", A.basis_html);
+  const go = $("ov-ft-arch-btn");
+  if (go) go.addEventListener("click", () => requestAnimationFrame(() => {
+    scrollTo({ top: $("ft-arch").getBoundingClientRect().top + scrollY - document.querySelector(".topbar").offsetHeight - 14, behavior: "instant" });
+  }));
+}
+
 function renderFinetuneStudy() {
   const S = DATA && DATA.finetune_study;
   if (!S || !$("ft-models")) return;
@@ -73,6 +108,7 @@ function renderFinetuneStudy() {
   setHtml("ft-models", models);
   setHtml("ov-ft-models", models);
   renderFinetuneOverview(S);
+  renderFinetuneArch(S);
 
   setHtml("ft-model-rows", S.models.map((m, i) => `
     <tr class="${i === 0 ? "highlight-row" : ""}">

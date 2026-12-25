@@ -6,6 +6,7 @@
 
 finetune_study.json を省くと、レポートに今入っている結果をそのまま使う（表示だけを直す時）。
 先頭の頁に出す文と数値は、その中の overview に書く。無ければ先頭の頁には何も出さない。
+モデルの構造と、学習した層の図解は arch に書く。無ければ図解は出ない。
 
 作業フォルダは公開リポジトリの外に作る。中身を取り出し、書き換え、閉じ直す迄を行う。
 結果の数値（finetune_study.json）は暗号化した data/ の中にだけ入り、このリポジトリに平文では残らない。
@@ -22,6 +23,7 @@ S, E = "FT:START", "FT:END"
 BUTTON = '\n      <button type="button" class="subtab-btn" role="tab" data-subtab-group="advanced" data-subtab="adv-ft">④ ローカルNNの微調整検証</button>'
 JUMP = '\n      <button type="button" class="hero-quick-link emerald" data-jump-tab="advanced" data-jump-sub="adv-ft">★ ローカルNN（微調整）検証 →</button>'
 LEGEND = '<div class="ft-legend">{}</div>'
+ARCH_KEYS = '<span><i class="sq train"></i>学習した（重みを更新）</span><span><i class="sq calc"></i>重みが無い（計算だけ）</span>'
 PANE = f"""<!-- {S} -->
   <div id="subpane-adv-ft" class="subtab-pane hidden" data-subpane-group="advanced">
     <div class="callout" id="ft-lead" style="margin-bottom:14px;"></div>
@@ -53,6 +55,31 @@ PANE = f"""<!-- {S} -->
         </table>
       </div>
       <div class="callout" id="ft-model-note" style="margin:0; font-size:0.8rem;"></div>
+    </div>
+    <div class="figure-card" id="ft-arch">
+      <div class="figure-head">
+        <h3 class="figure-title">図解：モデルの構造と、学習させた層</h3>
+        <span class="figure-caption">入口から出口へ、矢印の順に進む。数字は重みの個数</span>
+      </div>
+      <div class="callout" id="ft-arch-lead" style="margin:0 0 14px; font-size:0.84rem;"></div>
+      {LEGEND.format(ARCH_KEYS + '<span><i class="sq none"></i>その部品が無い</span><span><b class="fa-diff">違い</b>ViT と違う所</span>')}
+      <div id="ft-arch-models"></div>
+      <h4 class="fa-h">ブロック1段の中身</h4>
+      <div class="fa-flow" id="ft-arch-block"></div>
+      <p class="fa-note" id="ft-arch-block-note"></p>
+    </div>
+    <div class="figure-card" id="ft-arch2">
+      <div class="figure-head">
+        <h3 class="figure-title">図解：学習の進め方と、学習する範囲の比較</h3>
+      </div>
+      {LEGEND.format(ARCH_KEYS + '<span><i class="sq temp"></i>学習中だけ使う</span><span><i class="sq frozen"></i>固定（動かさない）</span>')}
+      <h4 class="fa-h" style="margin-top:4px;">全ての層をどうやって直したか</h4>
+      <div class="fa-flow" id="ft-arch-train"></div>
+      <p class="fa-note" id="ft-arch-train-note"></p>
+      <h4 class="fa-h">学習する範囲を4通りで比べた（上が入口、下が出口）</h4>
+      <div class="fa-ranges" id="ft-arch-ranges"></div>
+      <p class="fa-note" id="ft-arch-ranges-note"></p>
+      <div class="callout" id="ft-arch-basis" style="margin:14px 0 0; font-size:0.78rem;"></div>
     </div>
     <div class="figure-card">
       <div class="figure-head">
@@ -104,7 +131,10 @@ FIGURE = f"""    <!-- {S} -->
         </div>
       </div>
       <div class="callout" id="ov-ft-note" style="margin:14px 0 12px; font-size:0.8rem;"></div>
-      <button type="button" class="pdf-cta-btn" data-jump-tab="advanced" data-jump-sub="adv-ft">学習条件の比較と全ての表を開く（発展検証④）→</button>
+      <div class="ov-ft-btns">
+        <button type="button" class="pdf-cta-btn" data-jump-tab="advanced" data-jump-sub="adv-ft">学習条件の比較と全ての表を開く（発展検証④）→</button>
+        <button type="button" class="pdf-cta-btn" id="ov-ft-arch-btn" data-jump-tab="advanced" data-jump-sub="adv-ft">構造と学習した層の図解を開く →</button>
+      </div>
     </div>
     <!-- {E} -->
 """
