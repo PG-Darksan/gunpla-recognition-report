@@ -20,8 +20,8 @@ def mcnemar(a,b): x=int((a&~b).sum()); y=int((~a&b).sum()); n=x+y; k=min(x,y); r
 te=np.where(qg=='test')[0]; S={}; H={}
 out={'runs':{}, 'n_test':len(te)}
 for n in sorted(RUN):
-    g,q=emb(n); s=q[te]@g.T; S[n]=s; rk=ranks(s,te); H[n]=rk==0; r=RUN[n]; b=r['test']
-    out['runs'][n]=dict(macro=round(macro(rk==0,te),1),ci=boot((rk==0).astype(float),te),top5=round(macro(rk<5,te),1),top8=round(macro(rk<8,te),1),tiers=[round(b[t]['top1'],1) for t in T],auc=round(b['all']['auc'],3),val=round(r['val_250']['macro_top1'],1),t150=round(r['test_150']['macro_top1'],1),seen=[round(r['seen'][t]['top1'],1) for t in T]+[round(r['seen']['macro_top1'],1)] if 'seen' in r else None,alpha=r['alpha'],val_alpha=r.get('val_alpha'),lr=r.get('lr'),train_sec=r['train_sec'],train_images=r['train_images'],train_kits=r['train_kits'],samples=r['samples'])
+    g,q=emb(n); s=q[te]@g.T; S[n]=s; rk=ranks(s,te); H[n]=rk==0; r=RUN[n]; b=r['test']; mt=float(np.mean([b[t]['top1'] for t in T])); ok=abs(mt-macro(rk==0,te))<.3  # 保存した特徴は16ビット。学習が崩れたモデルは丸めで同点になるので、点は丸め前の値を使い、区間は出さない
+    out['runs'][n]=dict(macro=round(mt,1),ci=boot((rk==0).astype(float),te) if ok else None,top5=round(macro(rk<5,te),1),top8=round(macro(rk<8,te),1),tiers=[round(b[t]['top1'],1) for t in T],auc=round(b['all']['auc'],3),val=round(r['val_250']['macro_top1'],1),t150=round(r['test_150']['macro_top1'],1),seen=[round(r['seen'][t]['top1'],1) for t in T]+[round(r['seen']['macro_top1'],1)] if 'seen' in r else None,alpha=r['alpha'],val_alpha=r.get('val_alpha'),lr=r.get('lr'),train_sec=r['train_sec'],train_images=r['train_images'],train_kits=r['train_kits'],samples=r['samples'])
 for n in RUN:
     if n.startswith('ft_') and 'frozen_'+n[3:] in H: y,x,p=mcnemar(H['frozen_'+n[3:]],H[n]); out['runs'][n].update(fix=y,brk=x,p=p,dci=dboot(H[n],H['frozen_'+n[3:]],te))
     if n.startswith('c_') and n!='c_ref' and 'c_ref' in H: y,x,p=mcnemar(H['c_ref'],H[n]); out['runs'][n].update(fix=y,brk=x,p=p,dci=dboot(H[n],H['c_ref'],te))

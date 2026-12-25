@@ -131,5 +131,5 @@ tg=np.where(ks=='test')[0]
 for g in(('val','test','seen') if C['seen'] else ('val','test')): res[g]=report(ge,qe,g)
 res['val_250']=report(ge,qe,'val',vg)
 res['test_150']=report(ge,qe,'test',tg)
-np.savez(f"runs/{C['name']}.npz",g=ge.astype(np.float16),q=qe.astype(np.float16)); json.dump(res,open(f"runs/{C['name']}.json",'w'),ensure_ascii=False); f=lambda d:' '.join(f"{d[T]['top1']:.1f}" for T in('T1','T2','T3','T4'))
+np.savez(f"runs/{C['name']}.npz",g=ge.astype(np.float32),q=qe.astype(np.float32)); json.dump(res,open(f"runs/{C['name']}.json",'w'),ensure_ascii=False); f=lambda d:' '.join(f"{d[T]['top1']:.1f}" for T in('T1','T2','T3','T4'))
 print('DONE',C['name'],'train',round(ttrain),'s total',round(time.time()-t0),'s alpha',res['alpha'],res.get('val_alpha'),'| val',round(res['val']['macro_top1'],1),'| test',round(res['test']['macro_top1'],1),'[',f(res['test']),'] auc',round(res['test']['all']['auc'],3),*(('| seen',round(res['seen']['macro_top1'],1),'[',f(res['seen']),']') if C['seen'] else ()),flush=True)

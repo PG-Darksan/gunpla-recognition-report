@@ -37,9 +37,9 @@ function renderFinetuneStudy() {
 
   setHtml("ft-conds", S.conditions.map((g) => `<div class="ft-group">${esc(g.group)}</div>` + g.items.map((c) => {
     const ref = g.ref;
-    const tip = `<strong>${esc(c.name)}</strong><br>${f1(c.macro)}%（95%区間 ${c.ci.join("〜")}）<br>${esc(tierText(c.tiers))}`;
+    const tip = `<strong>${esc(c.name)}</strong><br>${f1(c.macro)}%${c.ci ? `（95%区間 ${c.ci.join("〜")}）` : ""}<br>${esc(tierText(c.tiers))}`;
     return `<div class="ft-name"><b>${esc(c.name)}</b></div>
-      <div class="ft-track" tabindex="0" data-ft-tip="${esc(tip)}"><span class="ft-refline" style="left:${x(ref)}"></span><span class="ft-line" style="left:${x(c.ci[0])};width:${w(c.ci[0], c.ci[1])}"></span><span class="ft-dot after" style="left:${x(c.macro)}"></span></div>
+      <div class="ft-track" tabindex="0" data-ft-tip="${esc(tip)}"><span class="ft-refline" style="left:${x(ref)}"></span>${c.ci ? `<span class="ft-line" style="left:${x(c.ci[0])};width:${w(c.ci[0], c.ci[1])}"></span>` : ""}<span class="ft-dot after" style="left:${x(c.macro)}"></span></div>
       <div class="ft-val">${f1(c.macro)}%<small>${c.is_ref ? "基準" : `${sign(c.macro - ref)} pt`}</small></div>`;
   }).join("")).join("") + axis);
 
