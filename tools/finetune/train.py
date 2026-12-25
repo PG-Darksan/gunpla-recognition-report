@@ -14,7 +14,7 @@ if C['exclude']: ex=set(json.load(open(C['exclude']))); by={k:v for k,v in by.it
 PX=lambda i:(np.asarray(X[i]),np.asarray(M[i]))
 if C['extra']:
     XE=np.load(C['extra']); xe,me_=XE['x'],XE['m']; n0=len(X); PX=lambda i:(np.asarray(X[i]),np.asarray(M[i])) if i<n0 else (xe[i-n0],me_[i-n0])
-    for j,k in enumerate(XE['k']): by['+'+str(k)].append(n0+j)
+    for j,k in enumerate(XE['k']): by.setdefault('+'+str(k),[]).append(n0+j)
 tk=sorted(by)
 if C['kits']: tk=sorted(rng.permutation(tk)[:C['kits']])
 if C['imgs']: by={k:[v[j] for j in np.sort(rng.permutation(len(v))[:C['imgs']])] for k,v in by.items()}
