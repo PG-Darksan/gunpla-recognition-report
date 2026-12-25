@@ -77,7 +77,7 @@ if C['mode'] not in('frozen',):
     if use_proj: pg.append(dict(params=[proj.weight],lr=1e-3,base=1e-3,weight_decay=0))
     if C['loss'] in('ce','arc'): pg.append(dict(params=[W],lr=1e-2,base=1e-2,weight_decay=0))
     if C['loss']=='supcon': pg.append(dict(params=[logs],lr=1e-3,base=1e-3,weight_decay=0))
-    opt=lowmem.AdamW(pg) if C['lowmem'] else torch.optim.AdamW(pg); bs=C['P']*C['K']; steps=C['samples']//bs; dl=BATCH if C['lowmem'] else torch.utils.data.DataLoader(DS(steps),batch_size=None,shuffle=False,num_workers=1,prefetch_factor=4)
+    opt=None if C['lowmem'] else torch.optim.AdamW(pg); bs=C['P']*C['K']; steps=C['samples']//bs; dl=BATCH if C['lowmem'] else torch.utils.data.DataLoader(DS(steps),batch_size=None,shuffle=False,num_workers=1,prefetch_factor=4)
     if C['lowmem']: model.set_grad_checkpointing(True)
     model.train(); [m.eval() for m in model.modules() if isinstance(m,nn.BatchNorm2d)]
     with torch.no_grad():  # 分類重みを学習前の特徴の平均で初期化（少ない歩数でも安定させる）
@@ -85,8 +85,9 @@ if C['mode'] not in('frozen',):
             model.eval(); L=[]
             for s in range(0,len(tk),64):
                 a=np.stack([np.asarray(aug.Image.fromarray(np.asarray(X[by[k][0]])).resize((C['size'],)*2)) for k in tk[s:s+64]])
-                with torch.autocast('cpu',torch.bfloat16,enabled=BF16): L.append(F.normalize(model(prep(a)).float(),dim=1))
+                with torch.autocast('cpu',torch.bfloat16,enabled=BF16,cache_enabled=not C['lowmem']): L.append(F.normalize(model(prep(a)).float(),dim=1))
             W.copy_(torch.cat(L)-torch.cat(L).mean(0)*.0); model.train(); [m.eval() for m in model.modules() if isinstance(m,nn.BatchNorm2d)]
+    if C['lowmem']: lowmem.trim(); opt=lowmem.AdamW(pg)
     for st,(a,y) in enumerate(dl):
         a=torch.as_tensor(a).numpy(); y=torch.as_tensor(y); f=min(1,(st+1)/max(1,steps*.1))*(.5*(1+np.cos(np.pi*st/steps))*.98+.02)
         for g in opt.param_groups: g['lr']=g['base']*f
@@ -101,7 +102,7 @@ if C['mode'] not in('frozen',):
         elif C['loss']=='triplet':
             d=1-z@z.T; same=y[:,None]==y[None]; hp=(d*same).max(1)[0]; hn=(d+same*9).min(1)[0]; loss=F.softplus((hp-hn)*10).mean()
         loss.backward(); C['lowmem'] or torch.nn.utils.clip_grad_norm_([p for g in opt.param_groups for p in g['params']],1.); opt.step(); opt.zero_grad(set_to_none=True); hist.append(round(float(loss.detach()),4)); ntrain+=n
-        if st%20==0: print(C['name'],st,steps,hist[-1],round(time.time()-t0),'s',flush=True)
+        if st%20==0 or (C['lowmem'] and st<3): print(C['name'],st,steps,hist[-1],round(time.time()-t0),'s',*([lowmem.mem()] if C['lowmem'] else []),flush=True)
     if mode=='lora':
         for b in model.blocks:
             for o,nme in((b.attn,'qkv'),(b.mlp,'fc1')):

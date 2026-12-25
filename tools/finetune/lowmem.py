@@ -6,7 +6,8 @@
   - 学習前後の重みはディスクに置き、必要な所だけ読む
   - 学習バッチは先に全部作っておく（中身は通常版と同じ）
 """
-import hashlib,json,os,time,numpy as np,torch
+import ctypes,hashlib,json,os,time,numpy as np,torch
+libc=ctypes.CDLL('libc.so.6'); libc.mallopt(-3,1<<20); libc.mallopt(-1,1<<20)  # 1MB 以上の領域は、使い終わったらすぐ OS に返す（断片化で数GB 溜まるのを防ぐ）
 B=torch.bfloat16
 _ds=None
 def _one(i): return _ds[i]
@@ -22,6 +23,8 @@ def prebuild(ds,C):
     X=np.load(f+'.x.npy',mmap_mode='r'); Y=np.load(f+'.y.npy'); return [(X[i],Y[i]) for i in range(len(X))]
 def spill(model,tag,C):
     os.makedirs('spill',exist_ok=True); f=f"spill/{C['name']}.{tag}.pt"; torch.save(model.state_dict(),f); return torch.load(f,mmap=True,weights_only=True)
+def trim(): import gc; gc.collect(); libc.malloc_trim(0)
+def mem(): return ' '.join(f'{k}={int(l.split()[1])/1e6:.1f}GB' for l in open('/proc/self/status') for k in('RssAnon','VmHWM') if l.startswith(k))
 def clean(C):  # 採点迄終わったら、置いていた重みを消す
     for t in('base','ft'): os.path.exists(f"spill/{C['name']}.{t}.pt") and os.remove(f"spill/{C['name']}.{t}.pt")
 def mix_(model,base,ft,al):
