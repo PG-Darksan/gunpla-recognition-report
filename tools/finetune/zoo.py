@@ -19,6 +19,7 @@ ZOO={ # name: (timm arch, file, norm, 表示名, 事前学習)
  'dinov2_s14':('vit_small_patch14_dinov2','dinov2_s14.pth',IN),
  'convnext_t22k':('convnext_tiny','convnext_t_22k.pth',IN),
  'dinov3_b16':('vit_base_patch16_dinov3','dinov3_b16.safetensors',IN),
+ 'dinov3_l16':('vit_large_patch16_dinov3','dinov3_l16.safetensors',IN), 'dinov3_h16p':('vit_huge_plus_patch16_dinov3','dinov3_h16p.safetensors',IN),  # timm 配布の重み。L＝3.0億個、H+＝8.4億個
  'clip_b16':('vit_base_patch16_clip_224','clip_b16.safetensors',((0.48145466,0.4578275,0.40821073),(0.26862954,0.26130258,0.27577711))),
  # 大型（11.6億・11.4億・6.3億・3.0億）
  'siglip2_g16':('vit_giantopt_patch16_siglip_256','siglip2_gopt16_256.safetensors',H),
