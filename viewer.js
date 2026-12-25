@@ -29,13 +29,17 @@ const CSS = `
 .sv.is-video :is(.sv-count,[data-act]:not([data-act=close])) { display:none; }
 .sv-count { min-width:58px; text-align:center; font-size:14px; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .sv-scroll { flex:1; overflow:auto; overscroll-behavior:contain; padding:16px 12px 32px; outline:none; }
-.sv-page { display:block; margin:0 auto 14px; background:#fff; box-shadow:0 1px 4px rgba(20,23,26,.18); }
+.sv-scroll.is-paged { display:flex; padding:0; overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory; scrollbar-width:none; }
+.sv-scroll.is-paged::-webkit-scrollbar { display:none; }
+.sv-slot { flex:0 0 100%; min-width:0; height:100%; display:flex; padding:12px; overflow:auto; scroll-snap-align:start; scroll-snap-stop:always; }
+.sv-page { flex:none; margin:auto; background:#fff; box-shadow:0 1px 4px rgba(20,23,26,.18); }
 .sv-page canvas { display:block; width:100%; height:100%; }
 .sv-msg { max-width:440px; margin:18vh auto 0; text-align:center; font-size:15px; line-height:1.7; }
 .sv-ask { display:flex; gap:8px; margin-top:14px; }
 .sv-ask input { flex:1; min-width:0; height:40px; padding:0 12px; font-size:16px; border:1px solid #cdc9be; border-radius:6px; background:#fff; color:inherit; }
 .sv-ask button { height:40px; color:#fff; background:#1d4ed8; border-color:#1d4ed8; }
 .sv-page[role=button] { cursor:pointer; }
+.sv-foot { display:none; }
 .sv-video { max-width:min(1280px, calc((100vh - 170px) * 16 / 9)); margin:0 auto; }
 .vp-frame { position:relative; aspect-ratio:16/9; background:#17306e; border-radius:8px; overflow:hidden; }
 .vp-frame > :is(img,video) { display:block; width:100%; height:100%; object-fit:contain; }
@@ -66,8 +70,13 @@ const CSS = `
   .sv-bar { gap:6px; padding:8px; }
   .sv-bar select { flex:1 1 0; }
   .sv-gap, .sv-step { display:none; }
-  .sv-count { min-width:46px; font-size:13px; }
+  .sv-bar .sv-count { display:none; }
   .sv-scroll { padding:10px 8px 28px; }
+  .sv-slot { padding:8px; }
+  .sv:not(.is-video) .sv-foot { display:flex; align-items:center; justify-content:space-between; gap:12px;
+    padding:8px 12px calc(8px + env(safe-area-inset-bottom)); background:#fff; border-top:1px solid #cdc9be; }
+  .sv-foot button { flex:0 1 128px; height:46px; font-family:inherit; font-size:15px; font-weight:700; color:#fff; background:#1d4ed8; border:0; border-radius:8px; cursor:pointer; }
+  .sv-foot button:disabled { color:#6b7280; background:#e8e4db; cursor:default; }
 }`;
 
 let pdfjsReady = null;
@@ -188,24 +197,33 @@ export function setupViewer({ password, videos: list, videoUrl, src, loadImage, 
       <button type="button" data-act="in" aria-label="拡大">＋</button>
       <button type="button" data-act="close">閉じる</button>
     </div>
-    <div class="sv-scroll" tabindex="0"></div>`;
+    <div class="sv-scroll" tabindex="0"></div>
+    <div class="sv-foot">
+      <button type="button" data-act="prev">‹ 前へ</button>
+      <span class="sv-count" aria-live="polite"></span>
+      <button type="button" data-act="next">次へ ›</button>
+    </div>`;
   document.body.appendChild(dlg);
 
   const sel = dlg.querySelector("select");
   const scroller = dlg.querySelector(".sv-scroll");
-  const count = dlg.querySelector(".sv-count");
-  const btn = (act) => dlg.querySelector(`[data-act="${act}"]`);
+  const setCount = (text) => dlg.querySelectorAll(".sv-count").forEach((el) => { el.textContent = text; });  // top bar, and the phone's bottom bar
+  const enable = (act, on) => dlg.querySelectorAll(`[data-act="${act}"]`).forEach((b) => { b.disabled = !on; });
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
   const pdfPasswords = [password];  // tried in order; entries typed in the viewer are added
   let run = 0;                      // bumps on every deck switch so stale async work stops
   let dlgPlayer = null;
-  let doc = null, pages = [], observer = null, zoom = 0, current = 1, jumpTop = -1;
+  let doc = null, pages = [], observer = null, zoom = 0, current = 1;
+  let target = -1;                  // scroll position a page turn is heading for
+  let laidOut = 0;                  // window width the pages were last sized for
 
   function message(text) {
     const el = document.createElement("div");
     el.className = "sv-msg";
     el.setAttribute("role", "status");
     el.textContent = text;
+    scroller.classList.remove("is-paged");
     scroller.replaceChildren(el);
     return el;
   }
@@ -236,13 +254,14 @@ export function setupViewer({ password, videos: list, videoUrl, src, loadImage, 
     sel.value = id;
     observer?.disconnect();
     doc?.loadingTask.destroy();
-    doc = null; pages = []; current = 1; jumpTop = -1; count.textContent = "";
+    doc = null; pages = []; current = 1; target = -1; setCount("");
     updateBar();
     stopVideo();
     dlgPlayer = null;
     if (deck.video) {
       dlgPlayer = videoPlayer(deck.video);
       dlgPlayer.root.className = "sv-video";
+      scroller.classList.remove("is-paged");
       scroller.replaceChildren(dlgPlayer.root);
       scroller.scrollTop = 0;
       return;
@@ -276,7 +295,6 @@ export function setupViewer({ password, videos: list, videoUrl, src, loadImage, 
       pages = Array.from({ length: doc.numPages }, (_, i) => {
         const el = document.createElement("div");
         el.className = "sv-page";
-        el.dataset.n = i + 1;
         el.setAttribute("role", "img");
         el.setAttribute("aria-label", `${i + 1} ページ目`);
         if (videos.get(id)?.page === i + 1) {  // the PDF page only holds a still of the video
@@ -287,10 +305,15 @@ export function setupViewer({ password, videos: list, videoUrl, src, loadImage, 
           el.addEventListener("click", go);
           el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
         }
-        return { n: i + 1, el, ratio: vp.width / vp.height, task: null, near: false };
+        const slot = document.createElement("div");  // one screen wide; scrolls inside itself when the page is enlarged
+        slot.className = "sv-slot";
+        slot.dataset.n = i + 1;
+        slot.appendChild(el);
+        return { n: i + 1, el, slot, ratio: vp.width / vp.height, task: null, near: false };
       });
-      scroller.replaceChildren(...pages.map((p) => p.el));
-      scroller.scrollTop = 0;
+      scroller.classList.add("is-paged");
+      scroller.replaceChildren(...pages.map((p) => p.slot));
+      scroller.scrollTo({ left: 0, top: 0, behavior: "instant" });
       layout();
       observer = new IntersectionObserver((entries) => {
         for (const e of entries) {
@@ -298,9 +321,9 @@ export function setupViewer({ password, videos: list, videoUrl, src, loadImage, 
           p.near = e.isIntersecting;
           if (p.near) draw(p); else clear(p);
         }
-      }, { root: scroller, rootMargin: "100% 0px" });
-      pages.forEach((p) => observer.observe(p.el));
-      track();
+      }, { root: scroller, rootMargin: "0px 100%" });
+      pages.forEach((p) => observer.observe(p.slot));
+      setCurrent(1);
     } catch (err) {
       if (my === run) message(`プレビューを表示出来ませんでした。${err?.message || ""}`);
     }
@@ -338,11 +361,12 @@ export function setupViewer({ password, videos: list, videoUrl, src, loadImage, 
     }
   }
 
-  // Size every page to the window (whole slide visible on desktop) times the chosen zoom.
+  // Size every page to the window (whole slide visible) times the chosen zoom.
   function layout() {
-    const cs = getComputedStyle(scroller);
-    const w = scroller.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-    const h = scroller.clientHeight - 32;
+    laidOut = scroller.clientWidth;
+    const cs = getComputedStyle(pages[0].slot);
+    const w = laidOut - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const h = scroller.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
     for (const p of pages) {
       const width = Math.floor(Math.min(w, Math.max(h * p.ratio, 320)) * ZOOMS[zoom]);
       p.el.style.width = `${width}px`;
@@ -352,40 +376,51 @@ export function setupViewer({ password, videos: list, videoUrl, src, loadImage, 
 
   function relayout() {
     if (!pages.length) return;
-    const keep = current;
+    const { slot } = pages[current - 1];
+    const x = (slot.scrollLeft + slot.clientWidth / 2) / slot.scrollWidth, y = (slot.scrollTop + slot.clientHeight / 2) / slot.scrollHeight;
     layout();
+    slot.scrollTo(x * slot.scrollWidth - slot.clientWidth / 2, y * slot.scrollHeight - slot.clientHeight / 2);  // keep what was in the middle
     pages.filter((p) => p.near).forEach(draw);
-    goTo(keep);
+    goTo(current, "instant");
   }
 
-  function goTo(n) {
+  function goTo(n, behavior = calm.matches ? "instant" : "smooth") {
     const p = pages[Math.max(1, Math.min(pages.length, n)) - 1];
     if (!p) return;
-    scroller.scrollTop = p.el.offsetTop - scroller.offsetTop - 12;
-    jumpTop = scroller.scrollTop;  // near the end several pages share this position; keep the one asked for
+    target = (p.n - 1) * scroller.clientWidth;
+    scroller.scrollTo({ left: target, behavior });
     setCurrent(p.n);
   }
 
+  // Swiping moves the pages by itself; this only keeps the page number in step.
   function track() {
-    if (!pages.length || scroller.scrollTop === jumpTop) return;
-    jumpTop = -1;
-    const top = scroller.scrollTop + scroller.offsetTop;
-    const atEnd = top > scroller.offsetTop && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
-    const hit = atEnd ? pages.at(-1) : pages.find((p) => p.el.offsetTop + p.el.offsetHeight / 2 > top);
-    setCurrent((hit || pages.at(-1)).n);
+    if (!pages.length || scroller.clientWidth !== laidOut) return;  // the window is being resized
+    if (target >= 0) {  // still on the way to the page a button asked for
+      if (Math.abs(scroller.scrollLeft - target) < 2) target = -1;
+      return;
+    }
+    const n = Math.max(1, Math.min(pages.length, Math.round(scroller.scrollLeft / laidOut) + 1));
+    if (n !== current) setCurrent(n);
   }
 
   function setCurrent(n) {
     current = n;
-    count.textContent = `${current} / ${pages.length}`;
+    setCount(`${current} / ${pages.length}`);
     updateBar();
   }
 
   function updateBar() {
-    btn("prev").disabled = current <= 1;
-    btn("next").disabled = !pages.length || current >= pages.length;
-    btn("out").disabled = !pages.length || zoom === 0;
-    btn("in").disabled = !pages.length || zoom === ZOOMS.length - 1;
+    enable("prev", current > 1);
+    enable("next", current < pages.length);
+    enable("out", pages.length && zoom > 0);
+    enable("in", pages.length && zoom < ZOOMS.length - 1);
+    if (document.activeElement?.disabled) scroller.focus({ preventScroll: true });  // a disabled button would swallow the arrow keys
+  }
+
+  // Can the enlarged page still move up (-1) or down (1)?
+  function hasRoom(dir) {
+    const { slot } = pages[current - 1];
+    return dir > 0 ? slot.scrollTop + slot.clientHeight < slot.scrollHeight - 1 : slot.scrollTop > 0;
   }
 
   function setZoom(z) {
@@ -404,10 +439,30 @@ export function setupViewer({ password, videos: list, videoUrl, src, loadImage, 
   dlg.addEventListener("click", (e) => actions[e.target.closest("[data-act]")?.dataset.act]?.());
   sel.addEventListener("change", () => show(sel.value));
   scroller.addEventListener("scroll", () => requestAnimationFrame(track), { passive: true });
+  for (const type of ["touchstart", "pointerdown"]) scroller.addEventListener(type, () => { target = -1; }, { passive: true });  // a finger takes over
+  // A mouse wheel only turns up and down: one movement turns one page.
+  let lastWheel = -1e4, lastTurn = -1e4;
+  scroller.addEventListener("wheel", (e) => {
+    if (!pages.length || e.ctrlKey) return;
+    if (Math.abs(e.deltaX) >= Math.abs(e.deltaY)) { target = -1; return; }
+    const dir = Math.sign(e.deltaY), now = e.timeStamp;
+    const fresh = now - lastWheel > 150;
+    lastWheel = now;
+    if (hasRoom(dir)) { lastTurn = now; return; }
+    e.preventDefault();
+    if (!fresh && (now - lastTurn < 450 || Math.abs(e.deltaY) < 60)) return;  // the tail of a trackpad swipe
+    lastTurn = now;
+    goTo(current + dir);
+  }, { passive: false });
   dlg.addEventListener("keydown", (e) => {
     if (!pages.length || e.target.matches("input, select")) return;
-    const step = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 }[e.key];
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === " " && e.target.closest("button")) return;  // presses that button
+    const dir = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (dir && hasRoom(dir)) { e.preventDefault(); pages[current - 1].slot.scrollBy({ top: dir * 80 }); return; }
+    const step = dir ?? { ArrowRight: 1, PageDown: 1, " ": e.shiftKey ? -1 : 1, ArrowLeft: -1, PageUp: -1 }[e.key];
     if (step) { e.preventDefault(); goTo(current + step); }
+    if (e.key === "Home" || e.key === "End") { e.preventDefault(); goTo(e.key === "Home" ? 1 : pages.length, "instant"); }
   });
   let resizeTimer;
   window.addEventListener("resize", () => {
