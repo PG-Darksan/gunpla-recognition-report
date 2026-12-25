@@ -1,6 +1,6 @@
 /* ローカルNNの微調整検証：DATA.finetune_study を表と図にする（発展検証④と、総合比較の先頭） */
 
-// 総合比較の「全9モデル」の表2つに足す、ローカルNNの1行
+// 総合比較の「全6モデル」の表2つに足す、ローカルNNの1行
 function ftOverviewRow(table) {
   const r = DATA && DATA.finetune_study && DATA.finetune_study.overview && DATA.finetune_study.overview.row;
   if (!r) return "";

@@ -244,11 +244,11 @@ FIGURE = f"""    <!-- {S} -->
 """
 # 見出し等の言い換え（元の文, 新しい文）
 BODY_SWAPS = [
-    ("ガンプラ全13モデル ＆ スマホ・画面攻略検証", "ガンプラ全13モデル＋ローカルNN ＆ スマホ・画面攻略検証"),
-    ("（全13モデル比較・型番＆部品識別）</h1>", "（全13モデル＋ローカルNN比較・型番＆部品識別）</h1>"),
-    ("① 9モデル横断比較・推奨構成", "① 9モデル横断比較・ローカルNN・推奨構成"),
-    ("全9モデル横断ベンチマーク一覧（", "全9モデル＋ローカルNN 横断ベンチマーク一覧（"),
-    ("（各25問・全9モデル）</h3>", "（各25問・全9モデル＋ローカルNN）</h3>"),
+    ("ガンプラ全10モデル ＆ スマホ・画面攻略検証", "ガンプラ全10モデル＋ローカルNN ＆ スマホ・画面攻略検証"),
+    ("（全10モデル比較・型番＆部品識別）</h1>", "（全10モデル＋ローカルNN比較・型番＆部品識別）</h1>"),
+    ("① 6モデル横断比較・推奨構成", "① 6モデル横断比較・ローカルNN・推奨構成"),
+    ("全6モデル横断ベンチマーク一覧（", "全6モデル＋ローカルNN 横断ベンチマーク一覧（"),
+    ("（各25問・全6モデル）</h3>", "（各25問・全6モデル＋ローカルNN）</h3>"),
 ]
 COUNT = " ＋ 12/25 ローカルNN {}種の微調整"  # 種類の数は、結果に入っているモデルの数から書く
 JS_SWAPS = [
@@ -308,7 +308,7 @@ def patch(report: dict, study: dict, video: dict | None = None) -> dict:
         body = once(body, old, new, old)
     for old, new in JS_SWAPS:
         js = once(js, old, new, old)
-    measured = "＝ 計13モデル実測"
+    measured = "＝ 計10モデル実測"
     js = once(js, f'{measured}"', f'{measured}{COUNT.format(len(study["models"]))}"', "実測したモデルの数")
     js = once(js, "    renderAdvancedStudies();", "    renderAdvancedStudies();\n    renderFinetuneStudy();", "描画の呼び出し")
     wrap = lambda name: f"\n/* {S} */\n{(TOOLS / name).read_text(encoding='utf-8')}/* {E} */"
