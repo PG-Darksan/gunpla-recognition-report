@@ -6,7 +6,8 @@
 
 finetune_study.json を省くと、レポートに今入っている結果をそのまま使う（表示だけを直す時）。
 先頭の頁に出す文と数値は、その中の overview に書く。無ければ先頭の頁には何も出さない。
-モデルの構造と、学習した層の図解は arch に、学習設定と学習曲線は training に書く。無ければその部分は出ない。
+モデルの構造と、学習した層の図解は arch に、学習設定と学習曲線は training に、モデルの大きさの比較は size に書く。
+無ければその部分は出ない。
 --video を付けると、モデルの仕組みの解説動画を入れる（差し替える）。フォルダには models.mp4、
 models_video_poster.jpg、video.json（front/data.json の videos に書く1件分）を置く。一度入れれば、次からは付けなくて良い。
 
@@ -72,6 +73,26 @@ PANE = f"""<!-- {S} -->
       </div>
       <div class="callout" id="ft-model-note" style="margin:0; font-size:0.8rem;"></div>
     </div>
+    <div class="figure-card" id="ft-size">
+      <div class="figure-head">
+        <h3 class="figure-title" id="ft-size-title"></h3>
+        <span class="figure-caption">同じ作り方のモデル同士を線で結ぶ。点に触れると内訳が出る</span>
+      </div>
+      <div class="callout" id="ft-size-lead" style="margin:0 0 14px; font-size:0.84rem;"></div>
+      <div class="ft-legend" id="ft-size-legend"></div>
+      <p class="fc-axis-note" style="margin-bottom:6px;">縦：微調整後の1位正解率（582択・4条件の平均）　横：重みの個数（右へ進む程大きい。目盛りは対数）</p>
+      <div id="ft-size-plot"></div>
+      <div class="table-wrap" style="margin:16px 0 10px;">
+        <table class="vlm-table">
+          <thead><tr>
+            <th>モデル</th><th class="num">重みの個数</th><th class="num">微調整前</th><th class="num">微調整後<br>(95%区間)</th>
+            <th class="num">T3<br>背景差し替え</th><th class="num">T4<br>画質劣化</th><th class="num">段数 × 幅</th><th class="num">学習時間<br>(同じ計算機)</th><th class="num">写真1枚の<br>処理時間</th>
+          </tr></thead>
+          <tbody id="ft-size-rows"></tbody>
+        </table>
+      </div>
+      <div class="callout" id="ft-size-note" style="margin:0; font-size:0.8rem;"></div>
+    </div>
     <!-- FT:VIDEO -->
     <div class="figure-card" id="ft-arch">
       <div class="figure-head">
@@ -122,7 +143,7 @@ PANE = f"""<!-- {S} -->
         <table class="vlm-table">
           <thead><tr>
             <th>モデル</th><th class="num">学習率</th><th class="num">区画の<br>間引き</th><th class="num">損失<br>始め → 終わり</th>
-            <th class="num">検証の正解率<br>混合率 0.5</th><th class="num">検証の正解率<br>混合率 1.0</th><th class="num">使った<br>混合率</th><th class="num">試験の<br>正解率</th><th class="num">学習時間<br>(CPU)</th>
+            <th class="num">検証の正解率<br>混合率 0.5</th><th class="num">混合率<br>0.75</th><th class="num">混合率<br>1.0</th><th class="num">使った<br>混合率</th><th class="num">試験の<br>正解率</th><th class="num">学習時間<br>(CPU)</th>
           </tr></thead>
           <tbody id="ft-train-models"></tbody>
         </table>
@@ -139,7 +160,7 @@ PANE = f"""<!-- {S} -->
       <p class="fc-axis-note">縦：設定した学習率に対する割合　横：更新の回数</p>
       <div class="fc-wide" id="ft-sched"></div>
       <p class="fa-note" id="ft-sched-note"></p>
-      <h4 class="fa-h">14モデルの学習曲線</h4>
+      <h4 class="fa-h">モデル別の学習曲線</h4>
       <p class="fc-axis-note">縦：損失（小さい程良い。目盛りは全て共通）　横：更新の回数　正解率は試験用の150製品で測った値</p>
       <div class="fc-grid" id="ft-loss"></div>
       <p class="fa-note" id="ft-loss-note"></p>
@@ -229,8 +250,8 @@ BODY_SWAPS = [
     ("全9モデル横断ベンチマーク一覧（", "全9モデル＋ローカルNN 横断ベンチマーク一覧（"),
     ("（各25問・全9モデル）</h3>", "（各25問・全9モデル＋ローカルNN）</h3>"),
 ]
+COUNT = " ＋ 12/25 ローカルNN {}種の微調整"  # 種類の数は、結果に入っているモデルの数から書く
 JS_SWAPS = [
-    ("＝ 計13モデル実測\"", "＝ 計13モデル実測 ＋ 12/25 ローカルNN 14種の微調整\""),
     ("図面BOM・開発者解説動画）\"", "図面BOM・開発者解説動画・ローカルNNの微調整）\""),
     ('setHtml("ov-matrix-tbody", baseRow + matrixRows);', 'setHtml("ov-matrix-tbody", baseRow + ftOverviewRow("matrix") + matrixRows);'),
     ('setHtml("ov-tier-tbody", baseTierRow + tierRows);', 'setHtml("ov-tier-tbody", baseTierRow + ftOverviewRow("tier") + tierRows);'),
@@ -254,6 +275,7 @@ def patch(report: dict, study: dict, video: dict | None = None) -> dict:
         body = body.replace(new, old)
     for old, new in JS_SWAPS:
         js = js.replace(new, old)
+    js = re.sub(COUNT.format(r"\d+"), "", js)
     css = re.sub(rf"\n/\* {S} \*/.*?/\* {E} \*/", "", css, flags=re.S)
     js = re.sub(rf"\n/\* {S} \*/.*?/\* {E} \*/", "", js, flags=re.S).replace("\n    renderFinetuneStudy();", "")
 
@@ -286,6 +308,8 @@ def patch(report: dict, study: dict, video: dict | None = None) -> dict:
         body = once(body, old, new, old)
     for old, new in JS_SWAPS:
         js = once(js, old, new, old)
+    measured = "＝ 計13モデル実測"
+    js = once(js, f'{measured}"', f'{measured}{COUNT.format(len(study["models"]))}"', "実測したモデルの数")
     js = once(js, "    renderAdvancedStudies();", "    renderAdvancedStudies();\n    renderFinetuneStudy();", "描画の呼び出し")
     wrap = lambda name: f"\n/* {S} */\n{(TOOLS / name).read_text(encoding='utf-8')}/* {E} */"
     report.update(body_html=body, css=css + wrap("finetune_addon.css"), js=js + wrap("finetune_addon.js"))
