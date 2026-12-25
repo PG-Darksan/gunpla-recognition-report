@@ -25,6 +25,7 @@ ZOO={ # name: (timm arch, file, norm, 表示名, 事前学習)
  'dinov2_g14':('vit_giant_patch14_dinov2','dinov2_g14.safetensors',IN),
  'vit_h14':('vit_huge_patch14_224','vit_h14_in21k.safetensors',H),
  'vit_l16':('vit_large_patch16_224','vit_l16_in21k.safetensors',H),
+ 'vit_b16_orig':('vit_base_patch16_224','vit_b16_orig_in21k.safetensors',H),  # ViT-H/14 と同じ初期の学習法の版。大きさ以外の差を見る対照
  'mobilenetv3_l':('mobilenetv3_large_100','mobilenetv3_l.pth',IN),
 }
 def safe_load(p):

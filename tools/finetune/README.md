@@ -41,6 +41,6 @@
 
 `zoo.py` の `ZOO` にファイル名が有ります。SigLIP 2・SigLIP・ViT（AugReg）は Google の公開バケット、Swin は公式の GitHub Releases、EfficientNetV2・ResNet50・MobileNetV3 は timm の GitHub Releases、ConvNeXt（1k版）は Keras の公開バケット、DINOv2・ConvNeXt（22k版）は Meta の公開サーバー（`dl.fbaipublicfiles.com`）、DINOv3・CLIP は Hugging Face から入手出来ます。DINOv3 は独自の利用許諾なので、使う前に条件を確認して下さい。
 
-大型の4つ（`siglip2_g16`・`dinov2_g14`・`vit_h14`・`vit_l16`）は、Hugging Face の timm の頁（`vit_giantopt_patch16_siglip_256.v2_webli`・`vit_giant_patch14_dinov2.lvd142m`・`vit_huge_patch14_224.orig_in21k`・`vit_large_patch16_224.augreg_in21k`）の `model.safetensors` を使います。どれも Apache-2.0 です。
+大型の4つ（`siglip2_g16`・`dinov2_g14`・`vit_h14`・`vit_l16`）は、Hugging Face の timm の頁（`vit_giantopt_patch16_siglip_256.v2_webli`・`vit_giant_patch14_dinov2.lvd142m`・`vit_huge_patch14_224.orig_in21k`・`vit_large_patch16_224.augreg_in21k`）の `model.safetensors` を使います。どれも Apache-2.0 です。`vit_h14` だけは初期の学習法の版しか無いので、同じ学習法の ViT-B/16（`vit_b16_orig`、`vit_base_patch16_224.orig_in21k`）を対照に使います。
 
 384px版の SigLIP2・SigLIP（`siglip2_b16_384`・`siglip_b16_384`）も同じ Google の公開バケット（big_vision）に有ります。学習時の記憶量が大きいので、16GBの計算機では1本ずつ動かし、他の重い処理と重ねない事。
