@@ -7,6 +7,8 @@ IN=((0.485,0.456,0.406),(0.229,0.224,0.225)); H=((.5,.5,.5),(.5,.5,.5))
 ZOO={ # name: (timm arch, file, norm, 表示名, 事前学習)
  'siglip2_b16':('vit_base_patch16_siglip_224','siglip2_b16_224.npz',H),
  'siglip_b16':('vit_base_patch16_siglip_224','siglip_b16_224.npz',H),
+ 'siglip2_b16_384':('vit_base_patch16_siglip_384','siglip2_b16_384.npz',H),
+ 'siglip_b16_384':('vit_base_patch16_siglip_384','siglip_b16_384.npz',H),
  'vit_b16':('vit_base_patch16_224','vit_b16_in21k.npz',H),
  'vit_s16':('vit_small_patch16_224','vit_s16_in21k.npz',H),
  'swin_t':('swin_tiny_patch4_window7_224','swin_t_22k.pth',IN),

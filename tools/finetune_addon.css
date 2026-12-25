@@ -3,6 +3,7 @@
 .ft-legend i { display: inline-block; width: 11px; height: 11px; margin-right: 6px; border-radius: 50%; vertical-align: -1px; box-sizing: border-box; }
 .ft-legend i.before, .ft-dot.before { background: var(--surface); border: 2.5px solid #64748b; }
 .ft-legend i.after, .ft-dot.after { background: #1d4ed8; }
+.ft-legend i.ai, .ft-dot.ai { background: #c2410c; border-radius: 2px; }
 .ft-legend i.ci { width: 18px; height: 3px; border-radius: 2px; background: #93b4f5; vertical-align: 3px; }
 .ft-legend i.ref { width: 0; height: 13px; border-radius: 0; border-left: 2px dashed #64748b; vertical-align: -2px; }
 .ft-plot { display: grid; grid-template-columns: minmax(120px, 230px) minmax(0, 1fr) 92px; column-gap: 12px; align-items: center; font-size: 0.8rem; }
@@ -12,6 +13,7 @@
 .ft-plot .ft-val small { display: block; font-weight: 500; color: var(--ink-muted); }
 .ft-track { position: relative; height: 34px; background-image: repeating-linear-gradient(to right, var(--border) 0 1px, transparent 1px 25%); border-right: 1px solid var(--border); outline-offset: 2px; }
 .ft-line { position: absolute; top: 16px; height: 3px; border-radius: 2px; background: #93b4f5; }
+.ft-line.ai { background: #fdba8c; }
 .ft-dot { position: absolute; top: 11px; width: 13px; height: 13px; margin-left: -6.5px; border-radius: 50%; box-sizing: border-box; box-shadow: 0 0 0 2px var(--surface); }
 .ft-refline { position: absolute; top: 0; bottom: 0; border-left: 2px dashed #64748b; }
 .ft-group { grid-column: 1 / -1; padding: 12px 0 2px; font-size: 0.75rem; font-weight: 700; color: var(--ink-muted); border-bottom: 1px solid var(--border); }
@@ -25,4 +27,5 @@
   /* 横に動かせる表で、文章の列が数文字の幅に潰れるのを防ぐ */
   #ft-cond-rows td:nth-child(2) { min-width: 150px; }
   #ft-cond-rows td:nth-child(4), #ft-final .vlm-table td:last-child { min-width: 260px; }
+  #ft-legacy-body .vlm-table td:first-child { min-width: 170px; }
 }

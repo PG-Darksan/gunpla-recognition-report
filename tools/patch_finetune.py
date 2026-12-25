@@ -22,6 +22,15 @@ PANE = f"""<!-- {S} -->
   <div id="subpane-adv-ft" class="subtab-pane hidden" data-subpane-group="advanced">
     <div class="callout" id="ft-lead" style="margin-bottom:14px;"></div>
     <div class="kpi-strip" id="ft-kpis"></div>
+    <div class="figure-card" id="ft-legacy">
+      <div class="figure-head">
+        <h3 class="figure-title">同じ100問での比較：再学習した画像検索と Gemini 等の生成AI</h3>
+        <span class="figure-caption">型番を1位で当てた率。生成AIが見たのと同じ写真で採点</span>
+      </div>
+      {LEGEND.format('<span><i class="after"></i>画像検索・再学習後</span><span><i class="before"></i>画像検索・再学習前</span><span><i class="ai"></i>生成AI</span><span><i class="ci"></i>95%区間</span>')}
+      <div class="ft-plot" id="ft-legacy-plot"></div>
+      <div id="ft-legacy-body" style="margin-top:14px;"></div>
+    </div>
     <div class="figure-card">
       <div class="figure-head">
         <h3 class="figure-title">モデル別：微調整の前と後</h3>

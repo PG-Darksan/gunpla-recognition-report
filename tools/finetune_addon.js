@@ -15,6 +15,18 @@ function renderFinetuneStudy() {
   setHtml("ft-lead", S.lead_html);
   setHtml("ft-kpis", S.kpis.map((k) => `<div class="kpi-card ${k.tone}"><div class="kpi-label">${esc(k.label)}</div><div class="kpi-value">${esc(k.value)}${k.delta ? ` <span class="delta-badge">${esc(k.delta)}</span>` : ""}</div><div class="kpi-sub">${esc(k.sub)}</div></div>`).join(""));
 
+  const L = S.legacy;
+  if (!L) { if ($("ft-legacy")) $("ft-legacy").hidden = true; }
+  else {
+    setHtml("ft-legacy-plot", L.rows.map((r) => {
+      const tip = `<strong>${esc(r.name)}</strong><br>${r.top1}%${r.ci ? `（95%区間 ${r.ci.join("〜")}）` : ""}<br>${esc(tierText(r.tiers))}`;
+      return `<div class="ft-name"><b>${esc(r.name)}</b><div class="price-sub">${esc(r.sub)}</div></div>
+        <div class="ft-track" tabindex="0" data-ft-tip="${esc(tip)}">${r.ci ? `<span class="ft-line${r.kind === "ai" ? " ai" : ""}" style="left:${x(r.ci[0])};width:${w(r.ci[0], r.ci[1])}"></span>` : ""}<span class="ft-dot ${r.kind}" style="left:${x(r.top1)}"></span></div>
+        <div class="ft-val">${r.top1}%</div>`;
+    }).join("") + axis);
+    setHtml("ft-legacy-body", L.body_html);
+  }
+
   setHtml("ft-models", S.models.map((m) => {
     const tip = `<strong>${esc(m.name)}</strong><br>微調整前 ${f1(m.before.macro)}%（95%区間 ${m.before.ci.join("〜")}）<br>微調整後 ${f1(m.after.macro)}%（95%区間 ${m.after.ci.join("〜")}）<br>${esc(tierText(m.after.tiers))}`;
     return `<div class="ft-name"><b>${esc(m.name)}</b><div class="price-sub">${esc(m.pre)} · ${esc(m.params)}</div></div>
