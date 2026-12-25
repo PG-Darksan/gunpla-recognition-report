@@ -1,0 +1,35 @@
+@page { size: 1280px 720px; margin: 0; }
+* { box-sizing: border-box; margin: 0; }
+body { font-family: "Noto Sans JP", sans-serif; color: #14171a; font-size: 21px; line-height: 1.6; }
+section { position: relative; width: 1280px; height: 720px; padding: 34px 56px 46px; display: flex; flex-direction: column; background: #fff; break-after: page; overflow: hidden; }
+section:last-child { break-after: auto; }
+header { font-size: 16px; font-weight: 700; color: #1d4ed8; }
+h1 { margin: 2px 0 16px; font-size: 30px; line-height: 1.35; }
+h3 { font-size: 21px; }
+main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 16px; }
+footer { position: absolute; left: 56px; right: 56px; bottom: 14px; display: flex; justify-content: space-between; font-size: 14px; color: #6b7280; }
+.cover h1 { margin: 34px 0 4px; font-size: 52px; }
+.cover .lead { margin-bottom: 26px; font-size: 24px; color: #374151; }
+.cols { display: grid; gap: 40px; align-items: start; }
+.cols > div { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.eq { padding: 14px 16px; font-size: 25px; background: #f7f6f2; border-radius: 6px; }
+.eq.big { font-size: 31px; padding: 20px 16px; }
+.eq.mid { font-size: 22px; }
+.eq.small { padding: 6px 12px; font-size: 21px; }
+.eq .katex-display { margin: 0; }
+.katex { font-size: 1.08em; }
+.sym { display: grid; grid-template-columns: max-content 1fr; gap: 0 18px; }
+.sym > * { padding: 6px 0; border-bottom: 1px solid #e4e1d8; }
+.sym dt { font-weight: 700; }
+.key { padding: 10px 16px; font-weight: 700; background: #eef3fe; border-radius: 6px; }
+.note { font-size: 18px; line-height: 1.6; color: #4b5563; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-size: 17px; color: #4b5563; border-bottom: 2px solid #14171a; padding: 4px 12px 4px 0; }
+td { padding: 9px 14px 9px 0; border-bottom: 1px solid #e4e1d8; vertical-align: middle; }
+.wide td:first-child { white-space: nowrap; font-weight: 700; }
+.losses td { padding-top: 10px; padding-bottom: 10px; }
+code { font: 18px/1.5 "DejaVu Sans Mono", "Noto Sans JP", monospace; }
+.code td { padding: 6px 14px 6px 0; }
+.code td:first-child { width: 58%; }
+svg { display: block; width: 100%; max-height: 330px; }
+svg text { font-family: "Noto Sans JP", sans-serif; }
