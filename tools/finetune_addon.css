@@ -22,4 +22,7 @@
 @media (max-width: 640px) {
   .ft-plot { grid-template-columns: minmax(0, 1fr) 84px; }
   .ft-plot .ft-name { grid-column: 1 / -1; padding: 8px 0 0; }
+  /* 横に動かせる表で、文章の列が数文字の幅に潰れるのを防ぐ */
+  #ft-cond-rows td:nth-child(2) { min-width: 150px; }
+  #ft-cond-rows td:nth-child(4), #ft-final .vlm-table td:last-child { min-width: 260px; }
 }
