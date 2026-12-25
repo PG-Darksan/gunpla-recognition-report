@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
-"""「発展検証」タブに ④ 微調整検証 を加える（何度実行しても1つだけになる）。
+"""ローカルNN（手元で動く画像検索モデル）の微調整検証を、「発展検証」タブの④と、先頭の「総合比較」に載せる。
+何度実行しても1つだけになる。
 
-  REPORT_PASSWORD='閲覧パスワード' python3 tools/patch_finetune.py <作業フォルダ> <finetune_study.json> [--no-push]
+  REPORT_PASSWORD='閲覧パスワード' python3 tools/patch_finetune.py <作業フォルダ> [finetune_study.json] [--no-push]
+
+finetune_study.json を省くと、レポートに今入っている結果をそのまま使う（表示だけを直す時）。
+先頭の頁に出す文と数値は、その中の overview に書く。無ければ先頭の頁には何も出さない。
 
 作業フォルダは公開リポジトリの外に作る。中身を取り出し、書き換え、閉じ直す迄を行う。
 結果の数値（finetune_study.json）は暗号化した data/ の中にだけ入り、このリポジトリに平文では残らない。
@@ -15,8 +19,8 @@ from pathlib import Path
 TOOLS = Path(__file__).resolve().parent
 S, E = "FT:START", "FT:END"
 
-BUTTON = '\n      <button type="button" class="subtab-btn" role="tab" data-subtab-group="advanced" data-subtab="adv-ft">④ 微調整（ファインチューニング）検証</button>'
-JUMP = '\n      <button type="button" class="hero-quick-link emerald" data-jump-tab="advanced" data-jump-sub="adv-ft">★ OSSモデル微調整検証 →</button>'
+BUTTON = '\n      <button type="button" class="subtab-btn" role="tab" data-subtab-group="advanced" data-subtab="adv-ft">④ ローカルNNの微調整検証</button>'
+JUMP = '\n      <button type="button" class="hero-quick-link emerald" data-jump-tab="advanced" data-jump-sub="adv-ft">★ ローカルNN（微調整）検証 →</button>'
 LEGEND = '<div class="ft-legend">{}</div>'
 PANE = f"""<!-- {S} -->
   <div id="subpane-adv-ft" class="subtab-pane hidden" data-subpane-group="advanced">
@@ -76,6 +80,49 @@ PANE = f"""<!-- {S} -->
 <!-- {E} -->
 """
 
+# ---- 先頭の「総合比較」に出す分
+HERO = f"""    <!-- {S} --><p class="hero-lead" id="ov-ft-lead"></p><!-- {E} -->
+"""
+CARD = f"""    <!-- {S} --><article class="rec-card ov-ft-card" id="ov-ft-card"></article><!-- {E} -->
+"""
+FIGURE = f"""    <!-- {S} -->
+    <div class="figure-card" id="ov-ft-figure">
+      <div class="figure-head">
+        <h3 class="figure-title">ローカルNN（手元で動く画像検索モデル）の検証結果</h3>
+        <span class="figure-caption">型番を1位で当てた率。外部APIを使わず、自前の計算機だけで動く。点に触れると内訳が出る</span>
+      </div>
+      <div class="ov-ft-cols">
+        <div>
+          <h4>生成AIと同じ100問での比較</h4>
+          {LEGEND.format('<span><i class="after"></i>ローカルNN・再学習後</span><span><i class="before"></i>ローカルNN・再学習前</span><span><i class="ai"></i>生成AI</span><span><i class="ci"></i>95%区間</span>')}
+          <div class="ft-plot" id="ov-ft-legacy-plot"></div>
+        </div>
+        <div>
+          <h4>モデル別：微調整の前と後（別の試験・582択）</h4>
+          {LEGEND.format('<span><i class="before"></i>微調整前</span><span><i class="after"></i>微調整後</span>')}
+          <div class="ft-plot" id="ov-ft-models"></div>
+        </div>
+      </div>
+      <div class="callout" id="ov-ft-note" style="margin:14px 0 12px; font-size:0.8rem;"></div>
+      <button type="button" class="pdf-cta-btn" data-jump-tab="advanced" data-jump-sub="adv-ft">学習条件の比較と全ての表を開く（発展検証④）→</button>
+    </div>
+    <!-- {E} -->
+"""
+# 見出し等の言い換え（元の文, 新しい文）
+BODY_SWAPS = [
+    ("ガンプラ全13モデル ＆ スマホ・画面攻略検証", "ガンプラ全13モデル＋ローカルNN ＆ スマホ・画面攻略検証"),
+    ("（全13モデル比較・型番＆部品識別）</h1>", "（全13モデル＋ローカルNN比較・型番＆部品識別）</h1>"),
+    ("① 9モデル横断比較・推奨構成", "① 9モデル横断比較・ローカルNN・推奨構成"),
+    ("全9モデル横断ベンチマーク一覧（", "全9モデル＋ローカルNN 横断ベンチマーク一覧（"),
+    ("（各25問・全9モデル）</h3>", "（各25問・全9モデル＋ローカルNN）</h3>"),
+]
+JS_SWAPS = [
+    ("＝ 計13モデル実測\"", "＝ 計13モデル実測 ＋ 12/25 ローカルNN 14種の微調整\""),
+    ("図面BOM・開発者解説動画）\"", "図面BOM・開発者解説動画・ローカルNNの微調整）\""),
+    ('setHtml("ov-matrix-tbody", baseRow + matrixRows);', 'setHtml("ov-matrix-tbody", baseRow + ftOverviewRow("matrix") + matrixRows);'),
+    ('setHtml("ov-tier-tbody", baseTierRow + tierRows);', 'setHtml("ov-tier-tbody", baseTierRow + ftOverviewRow("tier") + tierRows);'),
+]
+
 
 def once(text: str, anchor: str, new: str, label: str) -> str:
     if text.count(anchor) != 1:
@@ -85,8 +132,13 @@ def once(text: str, anchor: str, new: str, label: str) -> str:
 
 def patch(report: dict, study: dict) -> dict:
     body, css, js = report["body_html"], report["css"], report["js"]
-    # 前回の分を外してから入れ直す
-    body = re.sub(rf"<!-- {S} -->.*?<!-- {E} -->\n", "", body, flags=re.S).replace(BUTTON, "").replace(JUMP, "")
+    # 前回の分を外してから入れ直す（ボタンは名前を変えても外せる様に、行き先で探す）
+    body = re.sub(rf" *<!-- {S} -->.*?<!-- {E} -->\n", "", body, flags=re.S)
+    body = re.sub(r'\n *<button[^>]*data-(?:subtab|jump-sub)="adv-ft">[^<]*</button>', "", body)
+    for old, new in BODY_SWAPS:
+        body = body.replace(new, old)
+    for old, new in JS_SWAPS:
+        js = js.replace(new, old)
     css = re.sub(rf"\n/\* {S} \*/.*?/\* {E} \*/", "", css, flags=re.S)
     js = re.sub(rf"\n/\* {S} \*/.*?/\* {E} \*/", "", js, flags=re.S).replace("\n    renderFinetuneStudy();", "")
 
@@ -98,6 +150,16 @@ def patch(report: dict, study: dict) -> dict:
     jump = re.search(r'<button[^>]*data-jump-sub="adv-swap">.*?</button>', body, re.S)
     if jump:
         body = body[: jump.end()] + JUMP + body[jump.end():]
+
+    lead_end = "で算出しました。\n    </p>\n"
+    tiers, difficulty = '    <div class="rec-grid" id="ov-rec-grid"></div>', "    <!-- Gundam T1 / T2 / T3 / T4 Difficulty Breakdown"
+    body = once(body, lead_end, lead_end + HERO, "先頭の説明文")
+    body = once(body, tiers, CARD + tiers, "推奨構成の上")
+    body = once(body, difficulty, FIGURE + difficulty, "難易度別の表の上")
+    for old, new in BODY_SWAPS:
+        body = once(body, old, new, old)
+    for old, new in JS_SWAPS:
+        js = once(js, old, new, old)
     js = once(js, "    renderAdvancedStudies();", "    renderAdvancedStudies();\n    renderFinetuneStudy();", "描画の呼び出し")
     wrap = lambda name: f"\n/* {S} */\n{(TOOLS / name).read_text(encoding='utf-8')}/* {E} */"
     report.update(body_html=body, css=css + wrap("finetune_addon.css"), js=js + wrap("finetune_addon.js"))
@@ -107,13 +169,17 @@ def patch(report: dict, study: dict) -> dict:
 
 def main() -> None:
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    if len(args) != 2:
+    if len(args) not in (1, 2):
         sys.exit(__doc__)
-    work, study = Path(args[0]), json.loads(Path(args[1]).read_text(encoding="utf-8"))
+    work = Path(args[0])
     build = [sys.executable, str(TOOLS / "build_site.py")]
     subprocess.run([*build, "pull", str(work)], check=True)
     path = work / "report" / "report.json"
-    report = patch(json.loads(path.read_text(encoding="utf-8")), study)
+    report = json.loads(path.read_text(encoding="utf-8"))
+    study = json.loads(Path(args[1]).read_text(encoding="utf-8")) if len(args) == 2 else report["data"].get("finetune_study")
+    if not study:
+        sys.exit("レポートに微調整検証の結果が入っていません。finetune_study.json を指定して下さい。")
+    report = patch(report, study)
     path.write_text(json.dumps(report, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print("微調整検証を差し込みました。")
     if "--no-push" not in sys.argv:
