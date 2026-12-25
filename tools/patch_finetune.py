@@ -6,7 +6,7 @@
 
 finetune_study.json を省くと、レポートに今入っている結果をそのまま使う（表示だけを直す時）。
 先頭の頁に出す文と数値は、その中の overview に書く。無ければ先頭の頁には何も出さない。
-モデルの構造と、学習した層の図解は arch に書く。無ければ図解は出ない。
+モデルの構造と、学習した層の図解は arch に、学習設定と学習曲線は training に書く。無ければその部分は出ない。
 --video を付けると、モデルの仕組みの解説動画を入れる（差し替える）。フォルダには models.mp4、
 models_video_poster.jpg、video.json（front/data.json の videos に書く1件分）を置く。一度入れれば、次からは付けなくて良い。
 
@@ -37,7 +37,7 @@ VIDEO = """    <div class="figure-card" id="ft-video">
     </div>
 """
 VIDEO_QUICK = '\n      <span data-open-deck="models-video" data-label="▶ 画像AIの解説 ({short})"></span>'
-DECK_QUICK = '\n      <span data-open-deck="nn" data-label="画像AIの内部構造 (13枚)"></span>'
+DECK_QUICK = '\n      <span data-open-deck="nn" data-label="画像AIの内部構造 (17枚)"></span>'
 LEGEND = '<div class="ft-legend">{}</div>'
 ARCH_KEYS = '<span><i class="sq train"></i>学習した（重みを更新）</span><span><i class="sq calc"></i>重みが無い（計算だけ）</span>'
 PANE = f"""<!-- {S} -->
@@ -79,9 +79,9 @@ PANE = f"""<!-- {S} -->
         <span class="figure-caption">入口から出口へ、矢印の順に進む。数字は重みの個数</span>
       </div>
       <div class="story-btns" id="ft-arch-deck" style="margin:0 0 14px;">
-        <span data-open-deck="nn" data-label="スライドで見る（13枚）"></span>
+        <span data-open-deck="nn" data-label="スライドで見る（17枚）"></span>
         <div style="display:flex; flex-direction:column; gap:4px;">
-          <button type="button" class="dl-pack-btn bom-dl" data-enc-url="downloads/local_nn_structure_slides.pdf.enc" data-save-name="local_nn_structure_slides.pdf" style="cursor:pointer; font-family:inherit;">PDFを保存（0.5 MB）</button>
+          <button type="button" class="dl-pack-btn bom-dl" data-enc-url="downloads/local_nn_structure_slides.pdf.enc?v=2" data-save-name="local_nn_structure_slides.pdf" style="cursor:pointer; font-family:inherit;">PDFを保存（0.5 MB）</button>
           <div class="dl-status" style="font-size:0.72rem; color:var(--ink-muted);"></div>
         </div>
       </div>
@@ -104,6 +104,64 @@ PANE = f"""<!-- {S} -->
       <div class="fa-ranges" id="ft-arch-ranges"></div>
       <p class="fa-note" id="ft-arch-ranges-note"></p>
       <div class="callout" id="ft-arch-basis" style="margin:14px 0 0; font-size:0.78rem;"></div>
+    </div>
+    <div class="figure-card" id="ft-train">
+      <div class="figure-head">
+        <h3 class="figure-title">学習設定の一覧</h3>
+        <span class="figure-caption">学習率、最適化手法、早期停止、損失関数など</span>
+      </div>
+      <div class="callout" id="ft-train-lead" style="margin:0 0 14px; font-size:0.84rem;"></div>
+      <div class="table-wrap">
+        <table class="vlm-table">
+          <thead><tr><th>項目</th><th>設定</th><th>補足</th></tr></thead>
+          <tbody id="ft-train-rows"></tbody>
+        </table>
+      </div>
+      <h4 class="fa-h">モデル別の設定と、重みの混合率の選択</h4>
+      <div class="table-wrap">
+        <table class="vlm-table">
+          <thead><tr>
+            <th>モデル</th><th class="num">学習率</th><th class="num">区画の<br>間引き</th><th class="num">損失<br>始め → 終わり</th>
+            <th class="num">検証の正解率<br>混合率 0.5</th><th class="num">検証の正解率<br>混合率 1.0</th><th class="num">使った<br>混合率</th><th class="num">試験の<br>正解率</th><th class="num">学習時間<br>(CPU)</th>
+          </tr></thead>
+          <tbody id="ft-train-models"></tbody>
+        </table>
+      </div>
+      <p class="fa-note" id="ft-train-models-note"></p>
+      <div class="callout" id="ft-train-todo" style="margin:14px 0 0; font-size:0.8rem;"></div>
+    </div>
+    <div class="figure-card" id="ft-curves">
+      <div class="figure-head">
+        <h3 class="figure-title">学習曲線：損失と学習率の推移</h3>
+        <span class="figure-caption">点や線に触れると、その回の値が出る</span>
+      </div>
+      <h4 class="fa-h" style="margin-top:0;">学習率の推移（全モデル共通の形）</h4>
+      <p class="fc-axis-note">縦：設定した学習率に対する割合　横：更新の回数</p>
+      <div class="fc-wide" id="ft-sched"></div>
+      <p class="fa-note" id="ft-sched-note"></p>
+      <h4 class="fa-h">14モデルの学習曲線</h4>
+      <p class="fc-axis-note">縦：損失（小さい程良い。目盛りは全て共通）　横：更新の回数　正解率は試験用の150製品で測った値</p>
+      <div class="fc-grid" id="ft-loss"></div>
+      <p class="fa-note" id="ft-loss-note"></p>
+      <h4 class="fa-h">学習率を変えた時の学習曲線</h4>
+      <div class="ft-legend"><span class="fc-key"><i class="l1"></i>学習率 0.00001</span><span class="fc-key"><i class="l2"></i>学習率 0.00003（基本）</span><span class="fc-key"><i class="l3"></i>学習率 0.0001</span></div>
+      <div class="fc-grid" id="ft-loss-lr"></div>
+      <p class="fa-note" id="ft-loss-lr-note"></p>
+      <h4 class="fa-h">100問の比較で使った3モデルの組の学習曲線</h4>
+      <div class="fc-grid" id="ft-loss-team"></div>
+      <p class="fa-note" id="ft-loss-team-note"></p>
+      <h4 class="fa-h">学習の長さと正解率</h4>
+      <div class="table-wrap">
+        <table class="vlm-table">
+          <thead><tr><th>条件</th><th class="num">62回の学習</th><th class="num">125回の学習</th><th class="num">差</th></tr></thead>
+          <tbody id="ft-length"></tbody>
+        </table>
+      </div>
+      <p class="fa-note" id="ft-length-note"></p>
+      <details class="fc-details">
+        <summary>損失の数値を表で見る（10回毎の平均）</summary>
+        <div class="table-wrap" style="margin-top:10px;"><table class="vlm-table" id="ft-loss-table"></table></div>
+      </details>
     </div>
     <div class="figure-card">
       <div class="figure-head">
@@ -158,6 +216,7 @@ FIGURE = f"""    <!-- {S} -->
       <div class="ov-ft-btns">
         <button type="button" class="pdf-cta-btn" data-jump-tab="advanced" data-jump-sub="adv-ft">学習条件の比較と全ての表を開く（発展検証④）→</button>
         <button type="button" class="pdf-cta-btn" id="ov-ft-arch-btn" data-jump-tab="advanced" data-jump-sub="adv-ft">構造と学習した層の図解を開く →</button>
+        <button type="button" class="pdf-cta-btn" id="ov-ft-train-btn" data-jump-tab="advanced" data-jump-sub="adv-ft">学習設定と学習曲線を開く →</button>
       </div>
     </div>
     <!-- {E} -->
@@ -190,7 +249,7 @@ def patch(report: dict, study: dict, video: dict | None = None) -> dict:
     body = re.sub(rf" *<!-- {S} -->.*?<!-- {E} -->\n", "", body, flags=re.S)
     body = re.sub(r'\n *<button[^>]*data-(?:subtab|jump-sub)="adv-ft">[^<]*</button>', "", body)
     body = re.sub(rf'\n *<span data-open-deck="{VIDEO_ID}-video"[^>]*></span>', "", body)
-    body = body.replace(DECK_QUICK, "")
+    body = re.sub(r'\n *<span data-open-deck="nn"[^>]*></span>', "", body)
     for old, new in BODY_SWAPS:
         body = body.replace(new, old)
     for old, new in JS_SWAPS:

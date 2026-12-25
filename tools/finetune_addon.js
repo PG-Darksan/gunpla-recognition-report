@@ -69,6 +69,116 @@ function renderFinetuneArch(S) {
   }));
 }
 
+// 触れた所の値を出す小窓（図の全てで共用）
+function ftTip(html, cx, cy) {
+  let tip = document.querySelector(".ft-tip");
+  if (!tip) {
+    tip = document.body.appendChild(Object.assign(document.createElement("div"), { className: "ft-tip", hidden: true }));
+    tip.setAttribute("role", "tooltip");
+  }
+  tip.hidden = html == null;
+  if (tip.hidden) return;
+  tip.innerHTML = html;
+  const b = tip.getBoundingClientRect();
+  tip.style.left = `${Math.max(8, Math.min(innerWidth - b.width - 8, cx + 14))}px`;
+  tip.style.top = `${cy + 18 + b.height > innerHeight ? cy - b.height - 12 : cy + 18}px`;
+}
+
+// 学習設定と学習曲線（finetune_study.training）
+function renderFinetuneTraining(S) {
+  const R = S.training;
+  ["ft-train", "ft-curves", "ov-ft-train-btn"].forEach((id) => { if ($(id)) $(id).hidden = !R; });
+  if (!R || !$("ft-train-rows")) return;
+  const f1 = (v) => `${Number(v).toFixed(1)}%`;
+  const plots = [];
+  // 1つの折れ線の図。p = { lines: [{ c, name, v }], xs, xmax, xticks, y: [下, 上], yticks, unit, label, at(i) }
+  const plot = (p) => {
+    const X = (x) => (x / p.xmax) * 100, Y = (v) => ((v - p.y[0]) / (p.y[1] - p.y[0])) * 100;
+    const i = plots.push({ ...p, X, Y }) - 1, last = p.xs.length - 1;
+    return `<div class="fc-plot" tabindex="0" role="img" aria-label="${esc(p.label)}" data-fc="${i}">
+      <div class="fc-y" aria-hidden="true">${p.yticks.map((v) => `<span style="bottom:${Y(v)}%">${v}${p.unit}</span>`).join("")}</div>
+      <div class="fc-area">${p.yticks.map((v) => `<b style="bottom:${Y(v)}%"></b>`).join("")}
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${p.lines.map((l) => `<path class="${l.c}" d="M${l.v.map((v, k) => `${X(p.xs[k]).toFixed(2)} ${(100 - Y(v)).toFixed(2)}`).join("L")}"/>`).join("")}</svg>
+        <em hidden></em>${p.lines.map((l) => `<i class="${l.c}" style="left:${X(p.xs[last])}%;bottom:${Y(l.v[last])}%"></i>`).join("")}</div>
+      <div class="fc-xaxis" aria-hidden="true">${p.xticks.map((v) => `<span style="left:${X(v)}%">${v}</span>`).join("")}</div></div>`;
+  };
+  // 損失は10回毎の平均。点はその10回の真ん中に置く
+  const span = (n, k) => [k * 10 + 1, Math.min(n, k * 10 + 10)];
+  const loss = (lines, steps, y, yticks, name) => plot({
+    lines, y, yticks, unit: "", xmax: steps, xticks: steps > 100 ? [0, 50, 100] : [0, 20, 40, 60],
+    xs: lines[0].v.map((_, k) => (span(steps, k)[0] + span(steps, k)[1] - 1) / 2),
+    at: (k) => `${span(steps, k).join("〜")}回目`,
+    label: `${name}の損失。${lines.map((l) => `${l.name ? `学習率${l.name}は` : ""}始め${l.v[0].toFixed(1)}、終わり${l.v[l.v.length - 1].toFixed(1)}`).join("。")}`,
+  });
+  const card = (title, sub, body) => `<div class="fc-card"><h5>${title}</h5><p>${sub}</p>${body}</div>`;
+
+  setHtml("ft-train-lead", R.lead_html);
+  setHtml("ft-train-rows", R.settings.map((g) => `<tr class="ft-train-g"><th colspan="3" scope="colgroup">${esc(g.g)}</th></tr>` + g.rows.map((r) => `<tr><td><strong>${esc(r.k)}</strong></td><td>${r.v}</td><td class="ft-train-n">${esc(r.n)}</td></tr>`).join("")).join(""));
+  setHtml("ft-train-models", R.models.map((m) => `<tr><td><strong>${esc(m.name)}</strong></td><td class="num">${esc(m.lr)}</td><td class="num">${m.drop ? "50%" : "—"}</td>
+    <td class="num">${m.loss[0].toFixed(1)} → ${m.loss[m.loss.length - 1].toFixed(1)}</td>
+    ${["0.5", "1.0"].map((a) => `<td class="num">${Number(a) === m.alpha ? `<strong class="ft-pick">${f1(m.val[a])}</strong>` : f1(m.val[a])}</td>`).join("")}
+    <td class="num">${m.alpha.toFixed(1)}</td><td class="num">${f1(m.test)}</td><td class="num">${m.min}分</td></tr>`).join(""));
+  setHtml("ft-train-models-note", R.models_note_html);
+  setHtml("ft-train-todo", R.todo_html);
+
+  setHtml("ft-sched", plot({
+    lines: [{ c: "l2", v: R.schedule }], y: [0, 100], yticks: [0, 50, 100], unit: "%", xmax: R.schedule.length, xticks: [0, 25, 50, 75, 100, 125],
+    xs: R.schedule.map((_, k) => k + 1), at: (k) => `${k + 1}回目`, label: "学習率の推移。12回目迄に上げ、余弦の形で最大値の2%迄下げる",
+  }));
+  setHtml("ft-sched-note", R.schedule_note_html);
+  setHtml("ft-loss", R.models.map((m) => card(esc(m.name), `<span>学習率 ${esc(m.lr)}</span><span>正解率 <strong>${f1(m.test)}</strong></span>`, loss([{ c: "l2", v: m.loss }], 125, [6, 18], [6, 10, 14, 18], m.name))).join(""));
+  setHtml("ft-loss-note", R.curves_note_html);
+  const tone = { "0.00001": "l1", "0.00003": "l2", "0.0001": "l3" };
+  setHtml("ft-loss-lr", R.lrs.map((g) => card(esc(g.name), g.lines.map((l) => `<span class="fc-key"><i class="${tone[l.lr]}"></i>${esc(l.lr)}　<strong>${f1(l.test)}</strong></span>`).join(""),
+    loss(g.lines.map((l) => ({ c: tone[l.lr], name: l.lr, v: l.loss })), g.steps, [6, 18], [6, 10, 14, 18], g.name))).join(""));
+  setHtml("ft-loss-lr-note", R.lrs_note_html);
+  setHtml("ft-loss-team", R.team.map((m) => card(esc(m.name), `<span>学習率 ${esc(m.lr)}</span><span>入力 ${m.size}px</span>`, loss([{ c: "l2", v: m.loss }], 125, [0, 15], [0, 5, 10, 15], m.name))).join(""));
+  setHtml("ft-loss-team-note", R.team_note_html);
+  setHtml("ft-length", R.length.map((r) => `<tr><td><strong>${esc(r.name)}</strong></td><td class="num">${f1(r.short)}</td><td class="num">${f1(r.long)}</td><td class="num"><strong>+${(r.long - r.short).toFixed(1)} pt</strong></td></tr>`).join(""));
+  setHtml("ft-length-note", R.length_note_html);
+
+  // 図と同じ数値の表
+  const cells = (v) => Array.from({ length: 13 }, (_, k) => `<td class="num">${v[k] == null ? "" : v[k].toFixed(2)}</td>`).join("");
+  const line = (name, rate, v) => `<tr><td>${esc(name)}</td><td class="num">${esc(rate)}</td>${cells(v)}</tr>`;
+  const base = new Set(R.models.map((m) => `${m.name}/${m.lr}`));
+  setHtml("ft-loss-table", `<thead><tr><th>モデル</th><th class="num">学習率</th>${Array.from({ length: 13 }, (_, k) => `<th class="num">${span(125, k).join("〜")}</th>`).join("")}</tr></thead><tbody>${
+    R.models.map((m) => line(m.name, m.lr, m.loss)).join("")}${R.lrs.map((g) => g.lines.filter((l) => !base.has(`${g.name}/${l.lr}`)).map((l) => line(g.name, l.lr, l.loss)).join("")).join("")}${
+    R.team.map((m) => line(`${m.name}（100問の比較の組・${m.size}px）`, m.lr, m.loss)).join("")}</tbody>`);
+
+  document.querySelectorAll(".fc-plot[data-fc]").forEach((el) => {
+    const p = plots[el.dataset.fc], area = el.querySelector(".fc-area"), rule = area.querySelector("em"), dots = area.querySelectorAll("i"), last = p.xs.length - 1;
+    let at = last;
+    const put = (k) => {
+      at = Math.max(0, Math.min(last, k));
+      rule.style.left = `${p.X(p.xs[at])}%`;
+      dots.forEach((d, j) => { d.style.left = `${p.X(p.xs[at])}%`; d.style.bottom = `${p.Y(p.lines[j].v[at])}%`; });
+    };
+    const show = (k, cx, cy) => {
+      put(k);
+      rule.hidden = false;
+      const r = area.getBoundingClientRect();
+      ftTip(`${esc(p.at(at))}<br>${p.lines.map((l) => `<span class="fc-key"><i class="${l.c}"></i><strong>${l.v[at].toFixed(p.unit ? 0 : 2)}${p.unit}</strong>${l.name ? `　学習率 ${esc(l.name)}` : ""}</span>`).join("<br>")}`,
+        cx ?? r.left + (p.X(p.xs[at]) / 100) * r.width, cy ?? r.bottom - 14);
+    };
+    const hide = () => { put(last); rule.hidden = true; ftTip(null); };
+    el.addEventListener("pointermove", (e) => {
+      const r = area.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * p.xmax;
+      show(p.xs.reduce((best, v, k) => (Math.abs(v - x) < Math.abs(p.xs[best] - x) ? k : best), 0), e.clientX, e.clientY);
+    });
+    el.addEventListener("pointerleave", hide);
+    el.addEventListener("focus", () => { if (el.matches(":focus-visible")) show(last); });
+    el.addEventListener("blur", hide);
+    el.addEventListener("keydown", (e) => {
+      const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+      if (d) { e.preventDefault(); e.stopPropagation(); show(at + d); }
+    });
+  });
+  const go = $("ov-ft-train-btn");
+  if (go) go.addEventListener("click", () => requestAnimationFrame(() => {
+    scrollTo({ top: $("ft-train").getBoundingClientRect().top + scrollY - document.querySelector(".topbar").offsetHeight - 14, behavior: "instant" });
+  }));
+}
+
 function renderFinetuneStudy() {
   const S = DATA && DATA.finetune_study;
   if (!S || !$("ft-models")) return;
@@ -109,6 +219,7 @@ function renderFinetuneStudy() {
   setHtml("ov-ft-models", models);
   renderFinetuneOverview(S);
   renderFinetuneArch(S);
+  renderFinetuneTraining(S);
 
   setHtml("ft-model-rows", S.models.map((m, i) => `
     <tr class="${i === 0 ? "highlight-row" : ""}">
@@ -135,22 +246,10 @@ function renderFinetuneStudy() {
   setHtml("ft-final", S.final_html);
   setHtml("ft-limits", S.limits_html);
 
-  let tip = document.querySelector(".ft-tip");
-  if (!tip) {
-    tip = document.body.appendChild(Object.assign(document.createElement("div"), { className: "ft-tip", hidden: true }));
-    tip.setAttribute("role", "tooltip");
-  }
-  const show = (el, cx, cy) => {
-    tip.innerHTML = el.dataset.ftTip;
-    tip.hidden = false;
-    const b = tip.getBoundingClientRect();
-    tip.style.left = `${Math.max(8, Math.min(innerWidth - b.width - 8, cx + 14))}px`;
-    tip.style.top = `${cy + 18 + b.height > innerHeight ? cy - b.height - 12 : cy + 18}px`;
-  };
   document.querySelectorAll("[data-ft-tip]").forEach((el) => {
-    el.addEventListener("pointermove", (e) => show(el, e.clientX, e.clientY));
-    el.addEventListener("pointerleave", () => (tip.hidden = true));
-    el.addEventListener("focus", () => { const r = el.getBoundingClientRect(); show(el, r.left + r.width / 2, r.bottom - 14); });
-    el.addEventListener("blur", () => (tip.hidden = true));
+    el.addEventListener("pointermove", (e) => ftTip(el.dataset.ftTip, e.clientX, e.clientY));
+    el.addEventListener("pointerleave", () => ftTip(null));
+    el.addEventListener("focus", () => { const r = el.getBoundingClientRect(); ftTip(el.dataset.ftTip, r.left + r.width / 2, r.bottom - 14); });
+    el.addEventListener("blur", () => ftTip(null));
   });
 }
