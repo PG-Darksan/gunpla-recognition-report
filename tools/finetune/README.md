@@ -17,6 +17,7 @@
 | 8 | `analyze.py` | 集計、95%区間、McNemar 検定 |
 | 9 | `extra.py`・`extra_an.py` | 切り抜き前処理と、棚の枚数を増やした時の比較 |
 | 10 | `fuse.py`・`fuse2.py` | 複数モデルの併用。`fuse2.py` は SigLIP＋DINOv2 の組を再学習の前後で比べる |
+| 11 | `legacy.py <画像フォルダ> 名前=モデル[:重み]…` | 以前の評価問題（100問＋未知20問）の特徴を作る。使うモデルは `train.py` の `exclude` で、評価に出る機体を学習から外しておく |
 
 1条件だけなら `python train.py '{"name":"test","model":"vit_b16","mode":"full"}'` で動きます。指定出来る項目は `train.py` の先頭の `C` を見て下さい。
 

@@ -2,7 +2,7 @@
 import json,sys,time,os,copy,numpy as np,torch,torch.nn as nn,torch.nn.functional as F
 import zoo,aug
 from collections import defaultdict
-C=dict(name='x',model='vit_s16',mode='full',loss='arc',aug='strong',lr=None,samples=6000,P=16,K=3,ld=1.0,pdrop=0.5,size=224,kits=0,imgs=0,seed=0,margin=.3,scale=30.,alphas=[.25,.5,.75,1.],seen=True,threads=4,save=True)
+C=dict(name='x',model='vit_s16',mode='full',loss='arc',aug='strong',lr=None,samples=6000,P=16,K=3,ld=1.0,pdrop=0.5,size=224,kits=0,imgs=0,seed=0,margin=.3,scale=30.,alphas=[.25,.5,.75,1.],seen=True,threads=4,save=True,exclude='')  # exclude：学習から外すキットの一覧（JSON の配列）のファイル名
 BF16='amx_bf16' in open('/proc/cpuinfo').read()  # 対応していない CPU では低精度が逆に遅いので使わない
 C.update(json.loads(sys.argv[1])); torch.set_num_threads(C['threads']); torch.manual_seed(C['seed']); os.makedirs('runs',exist_ok=True)
 D=json.load(open('sets.json')); R=json.load(open('rows.json')); X=np.load('X.npy',mmap_mode='r'); M=np.load('M.npy',mmap_mode='r'); E=np.load('E.npy',mmap_mode='r')
@@ -36,6 +36,7 @@ def report(ge,qe,grp,gallery=None):
     o['all']=metrics(ge,qe,np.where(qg==grp)[0],gallery)[0]; o['macro_top1']=float(np.mean([o[T]['top1'] for T in('T1','T2','T3','T4')])); o['macro_top5']=float(np.mean([o[T]['top5'] for T in('T1','T2','T3','T4')])); return o
 rng=np.random.default_rng(C['seed']); by=defaultdict(list)
 for i in D['train']: by[R[i]['kit']].append(i)
+if C['exclude']: ex=set(json.load(open(C['exclude']))); by={k:v for k,v in by.items() if k not in ex}
 tk=sorted(by)
 if C['kits']: tk=sorted(rng.permutation(tk)[:C['kits']])
 if C['imgs']: by={k:[v[j] for j in np.sort(rng.permutation(len(v))[:C['imgs']])] for k,v in by.items()}
