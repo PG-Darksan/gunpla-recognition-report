@@ -5,15 +5,16 @@ function ftOverviewRow(table) {
   const r = DATA && DATA.finetune_study && DATA.finetune_study.overview && DATA.finetune_study.overview.row;
   if (!r) return "";
   const heat = (v) => `<span class="heat-cell" style="${heatStyle(v)}">`;
+  const before = r.before_label || "再学習前";
   const none = `<td class="num">—</td>`, untested = `<td class="num">—<div class="price-sub">未検証</div></td>`;
   const name = `<td><span class="vendor-pill vec">ローカルNN</span> <strong>${esc(r.name)}</strong><div class="price-sub">${esc(r.sub)}</div></td>`;
   const cells = table === "matrix"
     ? `<td class="num">${heat(r.top1)}${r.top1.toFixed(1)}%</span></td>${none}${none}
-       <td class="num"><strong>${esc(r.auc)}</strong><div class="price-sub">再学習前 ${esc(r.auc_before)}</div></td>${untested}${untested}${untested}
+       <td class="num"><strong>${esc(r.auc)}</strong><div class="price-sub">${esc(before)} ${esc(r.auc_before)}</div></td>${untested}${untested}${untested}
        <td class="num"><strong>¥0</strong><div class="price-sub">自前の計算機</div></td>`
-    : `<td class="num"><strong>${r.top1.toFixed(1)}%</strong><div class="price-sub">再学習前 ${r.top1_before.toFixed(1)}%</div></td>
+    : `<td class="num"><strong>${r.top1.toFixed(1)}%</strong><div class="price-sub">${esc(before)} ${r.top1_before.toFixed(1)}%</div></td>
        ${r.tiers.map((v) => `<td class="num">${heat(v)}${v}%</span></td>`).join("")}${none}
-       <td class="num">+${r.fix} / −${r.brk}<div class="price-sub">再学習前と比較</div></td>`;
+       ${r.fix == null ? none : `<td class="num">+${r.fix} / −${r.brk}<div class="price-sub">再学習前と比較</div></td>`}`;
   return `<tr class="highlight-row">${name}${cells}</tr>`;
 }
 
@@ -102,9 +103,11 @@ function renderFinetuneSize(S) {
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${Z.lines.map((l) => `<path class="${l.c}" d="M${l.points.map((p) => `${X(p.m).toFixed(2)} ${(100 - Y(p.after)).toFixed(2)}`).join("L")}"/>`).join("")}</svg>
       ${Z.lines.map((l) => l.points.map((p) => `<span class="fz-dot ${l.c}" tabindex="0" role="img" aria-label="${esc(`${p.name}、${count(p.m)}、学習率${p.lr}、${f1(p.after)}`)}" data-ft-tip="${esc(tip(l, p))}" style="left:${X(p.m)}%;bottom:${Y(p.after)}%"></span>${p.label ? `<span class="fz-label ${p.label}" aria-hidden="true" style="left:${X(p.m)}%;bottom:${Y(p.after)}%">${esc(p.short || p.name)}<strong>${f1(p.after)}</strong></span>` : ""}`).join("")).join("")}</div>
     <div class="fc-xaxis" aria-hidden="true">${Z.xticks.map((t) => `<span style="left:${X(t[0])}%">${esc(t[1])}</span>`).join("")}</div></div>`);
+  const timed = Z.rows.some((g) => g.rows.some((r) => r.infer));  // 処理時間をまだ測っていない間は、列を出さない
+  if ($("ft-size-infer")) $("ft-size-infer").hidden = !timed;
   setHtml("ft-size-rows", Z.rows.map((g) => `<tr class="ft-train-g"><th colspan="9" scope="colgroup">${esc(g.g)}</th></tr>` + g.rows.map((r) => `<tr class="${r.best ? "highlight-row" : ""}"><td><strong>${esc(r.name)}</strong><div class="price-sub">学習率 ${esc(r.lr)}</div></td><td class="num">${count(r.m)}</td>
     <td class="num">${f1(r.before)}</td><td class="num"><span class="heat-cell" style="${heatStyle(r.after)}">${f1(r.after)}</span>${r.ci ? `<div class="price-sub">${r.ci.map((v) => v.toFixed(1)).join("〜")}</div>` : ""}</td>
-    <td class="num">${f1(r.tiers[2])}</td><td class="num">${f1(r.tiers[3])}</td><td class="num">${esc(r.shape)}</td><td class="num">${esc(r.train || "—")}</td><td class="num">${esc(r.infer || "—")}</td></tr>`).join("")).join(""));
+    <td class="num">${f1(r.tiers[2])}</td><td class="num">${f1(r.tiers[3])}</td><td class="num">${esc(r.shape)}</td><td class="num">${esc(r.train || "—")}</td>${timed ? `<td class="num">${esc(r.infer || "—")}</td>` : ""}</tr>`).join("")).join(""));
   setHtml("ft-size-note", Z.note_html);
 }
 
@@ -233,7 +236,7 @@ function renderFinetuneStudy() {
     setHtml("ft-legacy-body", L.body_html);
   }
 
-  // 開放型モデルの組み合わせ。段（g）毎に、点と95%区間を並べる
+  // 公開モデルの組み合わせ。段（g）毎に、点と95%区間を並べる
   const O = S.open;
   if ($("ft-open")) $("ft-open").hidden = !O;
   if (O && $("ft-open-plot")) {
@@ -242,7 +245,7 @@ function renderFinetuneStudy() {
     setHtml("ft-open-lead", O.lead_html);
     setHtml("ft-open-plot", O.groups.map((g) => `<div class="ft-group">${esc(g.g)}</div>` + g.rows.map((r) => {
       const v = (n) => (g.digits ? f1(n) : String(Math.round(n)));
-      const tip = `<strong>${esc(r.name)}</strong><br>${v(r.top1)}%${r.ci ? `（95%区間 ${r.ci.map(v).join("〜")}）` : ""}<br>${esc(S.tiers.map((n, i) => `${n} ${v(r.tiers[i])}%`).join(" ／ "))}`;
+      const tip = `<strong>${esc(r.name)}</strong><br>${v(r.top1)}%${r.ci ? `（95%区間 ${r.ci.map(v).join("〜")}）` : ""}${r.tiers ? `<br>${esc(S.tiers.map((n, i) => `${n} ${v(r.tiers[i])}%`).join(" ／ "))}` : ""}`;
       return `<div class="ft-name"><b>${esc(r.name)}</b><div class="price-sub">${esc(r.sub)}</div></div>
         <div class="ft-track" tabindex="0" data-ft-tip="${esc(tip)}">${r.ci ? `<span class="ft-line${r.kind === "ai" ? " ai" : ""}" style="left:${x(r.ci[0])};width:${w(r.ci[0], r.ci[1])}"></span>` : ""}<span class="ft-dot ${r.kind}" style="left:${x(r.top1)}"></span></div>
         <div class="ft-val">${v(r.top1)}%${r.delta ? `<small>${esc(r.delta)}</small>` : ""}</div>`;

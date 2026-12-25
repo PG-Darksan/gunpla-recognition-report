@@ -1,4 +1,4 @@
-"""検索で迷った問だけ、手元で動く開放型の画像対応AIに、上位の候補から選ばせる（llama.cpp の llama-server を使う）
+"""検索で迷った問だけ、手元で動く公開の画像対応AIに、上位の候補から選ばせる（llama.cpp の llama-server を使う）
    vlm_pick.py <問題の名前> <候補.json> <出力.jsonl>　候補.json は score.py cand が作る。選んだ文字の確率（対数）を残し、途中から続けられる"""
 import sys,json,os,io,base64,time,urllib.request,numpy as np
 from PIL import Image
