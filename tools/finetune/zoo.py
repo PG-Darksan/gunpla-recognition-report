@@ -20,6 +20,11 @@ ZOO={ # name: (timm arch, file, norm, 表示名, 事前学習)
  'convnext_t22k':('convnext_tiny','convnext_t_22k.pth',IN),
  'dinov3_b16':('vit_base_patch16_dinov3','dinov3_b16.safetensors',IN),
  'clip_b16':('vit_base_patch16_clip_224','clip_b16.safetensors',((0.48145466,0.4578275,0.40821073),(0.26862954,0.26130258,0.27577711))),
+ # 大型（11.6億・11.4億・6.3億・3.0億）
+ 'siglip2_g16':('vit_giantopt_patch16_siglip_256','siglip2_gopt16_256.safetensors',H),
+ 'dinov2_g14':('vit_giant_patch14_dinov2','dinov2_g14.safetensors',IN),
+ 'vit_h14':('vit_huge_patch14_224','vit_h14_in21k.safetensors',H),
+ 'vit_l16':('vit_large_patch16_224','vit_l16_in21k.safetensors',H),
  'mobilenetv3_l':('mobilenetv3_large_100','mobilenetv3_l.pth',IN),
 }
 def safe_load(p):
@@ -64,14 +69,14 @@ def build(name,num_classes=0,img_size=None,**kw):
         m=timm.create_model(arch,pretrained=False,**kw); m.load_state_dict(keras_convnext(W+file),strict=True)
         if num_classes==0: m.reset_classifier(0)
         return m,norm
-    if 'patch14_dinov2' in arch: kw.update(img_size=img_size or 224)
+    if 'patch14_dinov2' in arch or name=='siglip2_g16': kw.update(img_size=img_size or 224)
     elif img_size and 'vit' in arch: kw.update(img_size=img_size)
     m=timm.create_model(arch,pretrained=False,num_classes=0,**kw)
     if file.endswith('.npz'): m.load_pretrained(W+file)
     else:
         sd=safe_load(W+file); sd=sd.get('model',sd)
-        if name.startswith(('dinov','clip','convnext')):  # 公式の形式を timm の形に直す
-            mod={'dinov2':'vision_transformer','clip':'vision_transformer','convnext':'convnext','dinov3':'eva'}[re.match('dinov2|dinov3|clip|convnext',name)[0]]
+        if name.startswith(('dinov','clip','convnext')) or file.endswith('.safetensors'):  # 公式の形式を timm の形に直す
+            mod={'dinov2':'vision_transformer','clip':'vision_transformer','convnext':'convnext','dinov3':'eva'}.get((re.match('dinov2|dinov3|clip|convnext',name) or ['dinov2'])[0])
             sd=importlib.import_module('timm.models.'+mod).checkpoint_filter_fn(sd,m)
         if name=='swin_t':
             from timm.models.swin_transformer import checkpoint_filter_fn; sd=checkpoint_filter_fn(sd,m)
