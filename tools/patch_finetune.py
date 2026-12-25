@@ -2,17 +2,20 @@
 """ローカルNN（手元で動く画像検索モデル）の微調整検証を、「発展検証」タブの④と、先頭の「総合比較」に載せる。
 何度実行しても1つだけになる。
 
-  REPORT_PASSWORD='閲覧パスワード' python3 tools/patch_finetune.py <作業フォルダ> [finetune_study.json] [--no-push]
+  REPORT_PASSWORD='閲覧パスワード' python3 tools/patch_finetune.py <作業フォルダ> [finetune_study.json] [--video=<フォルダ>] [--no-push]
 
 finetune_study.json を省くと、レポートに今入っている結果をそのまま使う（表示だけを直す時）。
 先頭の頁に出す文と数値は、その中の overview に書く。無ければ先頭の頁には何も出さない。
-モデルの構造と、学習した層の図解は arch に書く。無ければ図解は出ない。
+モデルの構造と、学習した層の図解は arch に、学習設定と学習曲線は training に書く。無ければその部分は出ない。
+--video を付けると、モデルの仕組みの解説動画を入れる（差し替える）。フォルダには models.mp4、
+models_video_poster.jpg、video.json（front/data.json の videos に書く1件分）を置く。一度入れれば、次からは付けなくて良い。
 
 作業フォルダは公開リポジトリの外に作る。中身を取り出し、書き換え、閉じ直す迄を行う。
 結果の数値（finetune_study.json）は暗号化した data/ の中にだけ入り、このリポジトリに平文では残らない。
 """
 import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -22,6 +25,19 @@ S, E = "FT:START", "FT:END"
 
 BUTTON = '\n      <button type="button" class="subtab-btn" role="tab" data-subtab-group="advanced" data-subtab="adv-ft">④ ローカルNNの微調整検証</button>'
 JUMP = '\n      <button type="button" class="hero-quick-link emerald" data-jump-tab="advanced" data-jump-sub="adv-ft">★ ローカルNN（微調整）検証 →</button>'
+VIDEO_ID = "models"
+VIDEO_MARK = "    <!-- FT:VIDEO -->\n"
+VIDEO = """    <div class="figure-card" id="ft-video">
+      <div class="figure-head">
+        <h3 class="figure-title">動画：ViT・SigLIP 2・DINOv2 の仕組みと、学習のしかた（{length}）</h3>
+        <span class="figure-caption">3つの共通点と違い、写真の見え方、今回学習させた層と結果</span>
+      </div>
+      <div data-video="models"></div>
+      <p class="story-credit">動画の音声: VOICEVOX:九州そら。写真: dalong.net</p>
+    </div>
+"""
+VIDEO_QUICK = '\n      <span data-open-deck="models-video" data-label="▶ 画像AIの解説 ({short})"></span>'
+DECK_QUICK = '\n      <span data-open-deck="nn" data-label="画像AIの内部構造 (17枚)"></span>'
 LEGEND = '<div class="ft-legend">{}</div>'
 ARCH_KEYS = '<span><i class="sq train"></i>学習した（重みを更新）</span><span><i class="sq calc"></i>重みが無い（計算だけ）</span>'
 PANE = f"""<!-- {S} -->
@@ -56,10 +72,18 @@ PANE = f"""<!-- {S} -->
       </div>
       <div class="callout" id="ft-model-note" style="margin:0; font-size:0.8rem;"></div>
     </div>
+    <!-- FT:VIDEO -->
     <div class="figure-card" id="ft-arch">
       <div class="figure-head">
         <h3 class="figure-title">図解：モデルの構造と、学習させた層</h3>
         <span class="figure-caption">入口から出口へ、矢印の順に進む。数字は重みの個数</span>
+      </div>
+      <div class="story-btns" id="ft-arch-deck" style="margin:0 0 14px;">
+        <span data-open-deck="nn" data-label="スライドで見る（17枚）"></span>
+        <div style="display:flex; flex-direction:column; gap:4px;">
+          <button type="button" class="dl-pack-btn bom-dl" data-enc-url="downloads/local_nn_structure_slides.pdf.enc?v=2" data-save-name="local_nn_structure_slides.pdf" style="cursor:pointer; font-family:inherit;">PDFを保存（0.5 MB）</button>
+          <div class="dl-status" style="font-size:0.72rem; color:var(--ink-muted);"></div>
+        </div>
       </div>
       <div class="callout" id="ft-arch-lead" style="margin:0 0 14px; font-size:0.84rem;"></div>
       {LEGEND.format(ARCH_KEYS + '<span><i class="sq none"></i>その部品が無い</span><span><b class="fa-diff">違い</b>ViT と違う所</span>')}
@@ -80,6 +104,64 @@ PANE = f"""<!-- {S} -->
       <div class="fa-ranges" id="ft-arch-ranges"></div>
       <p class="fa-note" id="ft-arch-ranges-note"></p>
       <div class="callout" id="ft-arch-basis" style="margin:14px 0 0; font-size:0.78rem;"></div>
+    </div>
+    <div class="figure-card" id="ft-train">
+      <div class="figure-head">
+        <h3 class="figure-title">学習設定の一覧</h3>
+        <span class="figure-caption">学習率、最適化手法、早期停止、損失関数など</span>
+      </div>
+      <div class="callout" id="ft-train-lead" style="margin:0 0 14px; font-size:0.84rem;"></div>
+      <div class="table-wrap">
+        <table class="vlm-table">
+          <thead><tr><th>項目</th><th>設定</th><th>補足</th></tr></thead>
+          <tbody id="ft-train-rows"></tbody>
+        </table>
+      </div>
+      <h4 class="fa-h">モデル別の設定と、重みの混合率の選択</h4>
+      <div class="table-wrap">
+        <table class="vlm-table">
+          <thead><tr>
+            <th>モデル</th><th class="num">学習率</th><th class="num">区画の<br>間引き</th><th class="num">損失<br>始め → 終わり</th>
+            <th class="num">検証の正解率<br>混合率 0.5</th><th class="num">検証の正解率<br>混合率 1.0</th><th class="num">使った<br>混合率</th><th class="num">試験の<br>正解率</th><th class="num">学習時間<br>(CPU)</th>
+          </tr></thead>
+          <tbody id="ft-train-models"></tbody>
+        </table>
+      </div>
+      <p class="fa-note" id="ft-train-models-note"></p>
+      <div class="callout" id="ft-train-todo" style="margin:14px 0 0; font-size:0.8rem;"></div>
+    </div>
+    <div class="figure-card" id="ft-curves">
+      <div class="figure-head">
+        <h3 class="figure-title">学習曲線：損失と学習率の推移</h3>
+        <span class="figure-caption">点や線に触れると、その回の値が出る</span>
+      </div>
+      <h4 class="fa-h" style="margin-top:0;">学習率の推移（全モデル共通の形）</h4>
+      <p class="fc-axis-note">縦：設定した学習率に対する割合　横：更新の回数</p>
+      <div class="fc-wide" id="ft-sched"></div>
+      <p class="fa-note" id="ft-sched-note"></p>
+      <h4 class="fa-h">14モデルの学習曲線</h4>
+      <p class="fc-axis-note">縦：損失（小さい程良い。目盛りは全て共通）　横：更新の回数　正解率は試験用の150製品で測った値</p>
+      <div class="fc-grid" id="ft-loss"></div>
+      <p class="fa-note" id="ft-loss-note"></p>
+      <h4 class="fa-h">学習率を変えた時の学習曲線</h4>
+      <div class="ft-legend"><span class="fc-key"><i class="l1"></i>学習率 0.00001</span><span class="fc-key"><i class="l2"></i>学習率 0.00003（基本）</span><span class="fc-key"><i class="l3"></i>学習率 0.0001</span></div>
+      <div class="fc-grid" id="ft-loss-lr"></div>
+      <p class="fa-note" id="ft-loss-lr-note"></p>
+      <h4 class="fa-h">100問の比較で使った3モデルの組の学習曲線</h4>
+      <div class="fc-grid" id="ft-loss-team"></div>
+      <p class="fa-note" id="ft-loss-team-note"></p>
+      <h4 class="fa-h">学習の長さと正解率</h4>
+      <div class="table-wrap">
+        <table class="vlm-table">
+          <thead><tr><th>条件</th><th class="num">62回の学習</th><th class="num">125回の学習</th><th class="num">差</th></tr></thead>
+          <tbody id="ft-length"></tbody>
+        </table>
+      </div>
+      <p class="fa-note" id="ft-length-note"></p>
+      <details class="fc-details">
+        <summary>損失の数値を表で見る（10回毎の平均）</summary>
+        <div class="table-wrap" style="margin-top:10px;"><table class="vlm-table" id="ft-loss-table"></table></div>
+      </details>
     </div>
     <div class="figure-card">
       <div class="figure-head">
@@ -134,6 +216,7 @@ FIGURE = f"""    <!-- {S} -->
       <div class="ov-ft-btns">
         <button type="button" class="pdf-cta-btn" data-jump-tab="advanced" data-jump-sub="adv-ft">学習条件の比較と全ての表を開く（発展検証④）→</button>
         <button type="button" class="pdf-cta-btn" id="ov-ft-arch-btn" data-jump-tab="advanced" data-jump-sub="adv-ft">構造と学習した層の図解を開く →</button>
+        <button type="button" class="pdf-cta-btn" id="ov-ft-train-btn" data-jump-tab="advanced" data-jump-sub="adv-ft">学習設定と学習曲線を開く →</button>
       </div>
     </div>
     <!-- {E} -->
@@ -160,11 +243,13 @@ def once(text: str, anchor: str, new: str, label: str) -> str:
     return text.replace(anchor, new, 1)
 
 
-def patch(report: dict, study: dict) -> dict:
+def patch(report: dict, study: dict, video: dict | None = None) -> dict:
     body, css, js = report["body_html"], report["css"], report["js"]
     # 前回の分を外してから入れ直す（ボタンは名前を変えても外せる様に、行き先で探す）
     body = re.sub(rf" *<!-- {S} -->.*?<!-- {E} -->\n", "", body, flags=re.S)
     body = re.sub(r'\n *<button[^>]*data-(?:subtab|jump-sub)="adv-ft">[^<]*</button>', "", body)
+    body = re.sub(rf'\n *<span data-open-deck="{VIDEO_ID}-video"[^>]*></span>', "", body)
+    body = re.sub(r'\n *<span data-open-deck="nn"[^>]*></span>', "", body)
     for old, new in BODY_SWAPS:
         body = body.replace(new, old)
     for old, new in JS_SWAPS:
@@ -177,9 +262,20 @@ def patch(report: dict, study: dict) -> dict:
         sys.exit("「発展検証」の③のタブが見付かりません。何も変更していません。")
     body = body[: tab.end()] + BUTTON + body[tab.end():]
     body = once(body, "</div><!-- /#pane-advanced -->", PANE + "</div><!-- /#pane-advanced -->", "本文")
+    body = once(body, VIDEO_MARK, VIDEO.format(length=video["length"]) if video else "", "動画")
+    if video:
+        dev = re.search(r'<span data-open-deck="dev-video"[^>]*></span>', body)
+        if not dev:
+            sys.exit("先頭の頁の、動画のボタンの列が見付かりません。何も変更していません。")
+        body = body[: dev.end()] + VIDEO_QUICK.format(short=video["length"].replace("分", ":").replace("秒", "")) + body[dev.end():]
     jump = re.search(r'<button[^>]*data-jump-sub="adv-swap">.*?</button>', body, re.S)
     if jump:
         body = body[: jump.end()] + JUMP + body[jump.end():]
+
+    story = re.search(r'<span data-open-deck="story" [^>]*></span>', body)
+    if not story:
+        sys.exit("先頭の頁の、スライドのボタンが見付かりません。何も変更していません。")
+    body = body[: story.end()] + DECK_QUICK + body[story.end():]
 
     lead_end = "で算出しました。\n    </p>\n"
     tiers, difficulty = '    <div class="rec-grid" id="ov-rec-grid"></div>', "    <!-- Gundam T1 / T2 / T3 / T4 Difficulty Breakdown"
@@ -197,6 +293,21 @@ def patch(report: dict, study: dict) -> dict:
     return report
 
 
+def place_video(work: Path, source: str | None) -> dict | None:
+    """動画、表紙、章の一覧を作業フォルダに置き、その1件を返す。source が無ければ、今入っている1件を返す。"""
+    path = work / "front" / "data.json"
+    front = json.loads(path.read_text(encoding="utf-8"))
+    if source:
+        entry = json.loads((Path(source) / "video.json").read_text(encoding="utf-8"))
+        shutil.copyfile(Path(source) / entry["file"], work / "videos" / entry["file"])
+        shutil.copyfile(Path(source) / Path(entry["poster"]).name, work / "images" / entry["poster"])
+        others = [v for v in front["videos"] if v["id"] != VIDEO_ID]
+        at = next((i + 1 for i, v in enumerate(others) if v["id"] == "dev"), len(others))
+        front["videos"] = [*others[:at], entry, *others[at:]]
+        path.write_text(json.dumps(front, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    return next((v for v in front["videos"] if v["id"] == VIDEO_ID), None)
+
+
 def main() -> None:
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     if len(args) not in (1, 2):
@@ -209,7 +320,8 @@ def main() -> None:
     study = json.loads(Path(args[1]).read_text(encoding="utf-8")) if len(args) == 2 else report["data"].get("finetune_study")
     if not study:
         sys.exit("レポートに微調整検証の結果が入っていません。finetune_study.json を指定して下さい。")
-    report = patch(report, study)
+    source = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--video=")), None)
+    report = patch(report, study, place_video(work, source))
     path.write_text(json.dumps(report, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print("微調整検証を差し込みました。")
     if "--no-push" not in sys.argv:

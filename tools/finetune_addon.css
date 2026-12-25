@@ -32,8 +32,8 @@
 @media (max-width: 960px) { .ov-ft-cols { grid-template-columns: minmax(0, 1fr); } }
 .ov-ft-btns { display: flex; flex-wrap: wrap; gap: 10px; }
 .ov-ft-btns .pdf-cta-btn { flex-shrink: 1; }
-#ov-ft-arch-btn { color: #1d4ed8; background: var(--surface); }
-#ft-arch[hidden], #ft-arch2[hidden], #ov-ft-arch-btn[hidden] { display: none; }
+#ov-ft-arch-btn, #ov-ft-train-btn { color: #1d4ed8; background: var(--surface); }
+#ft-arch[hidden], #ft-arch2[hidden], #ov-ft-arch-btn[hidden], #ft-train[hidden], #ft-curves[hidden], #ov-ft-train-btn[hidden] { display: none; }
 
 /* 図解：モデルの構造と、学習した層 */
 .ft-legend i.sq { width: 18px; height: 12px; border-radius: 3px; }
@@ -82,6 +82,50 @@ i.sq.frozen, .fa-stack .frozen { background: #d8d4c8; }
 .fa-stack .lora { background: linear-gradient(to right, #1d4ed8 16%, #d8d4c8 16%); }
 .fa-ranges .fa-rate { margin-top: 8px; }
 .fa-ranges .fa-big { margin: 0; font-size: 1.4rem; font-weight: 700; line-height: 1.3; color: var(--ink); }
+
+/* 学習設定と学習曲線 */
+#ft-train-rows td { vertical-align: top; }
+#ft-train-rows td:nth-child(1) { width: 19%; }
+#ft-train-rows td:nth-child(2) { width: 38%; }
+.ft-train-g th { padding-top: 14px; text-align: left; font-size: 0.76rem; color: var(--ink-muted); background: var(--surface-alt); }
+.ft-train-n { font-size: 0.78rem; color: var(--ink-secondary); }
+.ft-pick { color: var(--cobalt); }
+.fc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(206px, 1fr)); gap: 20px 24px; }
+#ft-loss-lr { grid-template-columns: repeat(auto-fill, minmax(182px, 1fr)); column-gap: 20px; }
+.fc-card { display: flex; flex-direction: column; min-width: 0; }
+.fc-card p span { display: inline-block; margin-right: 12px; }
+.fc-card .fc-plot { margin-top: auto; }
+.fc-card h5 { margin: 0; font-size: 0.84rem; font-weight: 700; color: var(--ink); }
+.fc-card p { margin: 2px 0 8px; font-size: 0.74rem; line-height: 1.55; color: var(--ink-secondary); font-variant-numeric: tabular-nums; }
+.fc-card p .fc-key { display: block; }
+.fc-key i { display: inline-block; width: 16px; height: 3px; margin-right: 6px; border-radius: 2px; vertical-align: 3px; }
+.ft-legend .fc-key i { width: 18px; height: 3px; border-radius: 2px; vertical-align: 3px; }
+.fc-key .l1, .fc-area i.l1 { background: #7ea6f5; }
+.fc-key .l2, .fc-area i.l2, .ft-legend .fc-key .l2 { background: #1d4ed8; }
+.fc-key .l3, .fc-area i.l3 { background: #0b1f5c; }
+.fc-plot { position: relative; padding: 6px 6px 20px 26px; outline-offset: 2px; touch-action: pan-y; }
+.fc-area { position: relative; height: 104px; }
+.fc-wide .fc-area { height: 150px; }
+.fc-wide .fc-plot { padding-left: 42px; max-width: 760px; }
+.fc-area b { position: absolute; left: 0; right: 0; height: 1px; background: var(--border); }
+.fc-area svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.fc-area path { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.fc-area path.l1 { stroke: #7ea6f5; }
+.fc-area path.l2 { stroke: #1d4ed8; }
+.fc-area path.l3 { stroke: #0b1f5c; }
+.fc-area i { position: absolute; width: 8px; height: 8px; margin: 0 0 -4px -4px; border-radius: 50%; box-shadow: 0 0 0 2px var(--surface); }
+.fc-area em { position: absolute; top: 0; bottom: 0; width: 1px; background: #7c8796; }
+.fc-area em[hidden] { display: none; }
+.fc-y { position: absolute; left: 0; top: 6px; bottom: 20px; width: 20px; }
+.fc-wide .fc-y { width: 36px; }
+.fc-y span { position: absolute; right: 0; transform: translateY(50%); }
+.fc-y, .fc-xaxis { font-size: 0.68rem; line-height: 1; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.fc-xaxis { position: relative; height: 0; top: 7px; }
+.fc-xaxis span { position: absolute; transform: translateX(-50%); }
+.fc-axis-note { margin: 0 0 12px; font-size: 0.76rem; color: var(--ink-muted); }
+.fc-details { margin-top: 16px; }
+.fc-details summary { font-size: 0.82rem; font-weight: 700; color: var(--cobalt); cursor: pointer; }
+.fc-details .vlm-table td:first-child { white-space: nowrap; }
 @media (max-width: 860px) {
   /* 狭い画面では、上から下へ進む図にする */
   .fa-heads { display: none; }
@@ -98,6 +142,18 @@ i.sq.frozen, .fa-stack .frozen { background: #d8d4c8; }
   .fa-ranges { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
+  .fc-grid, #ft-loss-lr { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 14px; }
+  .fc-area { height: 88px; }
+  table:has(> #ft-train-rows) { display: block; min-width: 0; }
+  table:has(> #ft-train-rows) thead { display: none; }
+  #ft-train-rows, #ft-train-rows th { display: block; }
+  #ft-train-rows tr:not(.ft-train-g) { display: grid; grid-template-columns: 104px minmax(0, 1fr); column-gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+  #ft-train-rows tr:last-child { border-bottom: 0; }
+  #ft-train-rows .ft-train-g { display: block; }
+  #ft-train-rows td { display: block; width: auto; min-width: 0; padding: 0; border: 0; white-space: normal; }
+  #ft-train-rows td:nth-child(1) { width: auto; grid-row: 1 / span 2; }
+  #ft-train-rows td:nth-child(2) { width: auto; }
+  #ft-train-models td:first-child, #ft-length td:first-child { min-width: 118px; }
   .ov-ft-cols .ft-plot { grid-template-columns: minmax(0, 1fr) 58px; }
   .ft-plot { grid-template-columns: minmax(0, 1fr) 84px; }
   .ft-plot .ft-name { grid-column: 1 / -1; padding: 8px 0 0; }

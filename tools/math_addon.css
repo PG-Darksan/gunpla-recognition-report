@@ -1,0 +1,27 @@
+/* 数式で見る処理（発展検証⑤） */
+.mx-h { margin: 18px 0 4px; font-size: 0.92rem; font-weight: 700; color: var(--ink); }
+.figure-head + .mx-h { margin-top: 2px; }
+.mx-p { margin: 6px 0 8px; font-size: 0.84rem; line-height: 1.8; color: var(--ink-secondary); }
+.mx-ol, .mx-ul { margin: 6px 0; padding-left: 1.5em; line-height: 1.8; }
+.mx-ul { font-size: 0.82rem; color: var(--ink-secondary); }
+.mx-eq { margin: 8px 0 10px; padding: 14px 12px; overflow-x: auto; font-size: 1.06rem; text-align: center; color: var(--ink); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
+.mx-eq svg { display: inline-block; max-width: none; }
+.mx-in svg { display: inline-block; font-size: 1.02em; }
+.mx-in { white-space: nowrap; color: var(--ink); }
+.mx-sym { margin: 4px 0 10px; font-size: 0.82rem; line-height: 1.7; color: var(--ink-secondary); }
+.mx-sym > div { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--border); }
+.mx-sym dt { text-align: right; }
+.mx-sym dd { margin: 0; }
+.mx-ex { margin: 8px 0 12px; padding: 9px 13px; font-size: 0.83rem; line-height: 1.75; color: var(--ink-secondary); border-left: 3px solid #1d4ed8; }
+.mx-ex > b { display: block; font-size: 0.76rem; color: #1d4ed8; }
+.mx-fig { max-width: 620px; margin: 12px auto; }
+.mx-fig svg { display: block; width: 100%; height: auto; }
+.mx-fig text { font-size: 12px; fill: var(--ink-muted); }
+.mx-fig text.b { font-weight: 700; fill: var(--ink); }
+.mx-fig figcaption { margin-top: 6px; font-size: 0.78rem; line-height: 1.7; color: var(--ink-secondary); }
+@media (max-width: 640px) {
+  .mx-eq { padding: 12px 8px; font-size: 0.9rem; }
+  .mx-sym > div { grid-template-columns: 54px minmax(0, 1fr); }
+  .mx-fig text { font-size: 20px; }
+  #subpane-adv-math .vlm-table td:first-child { min-width: 128px; }
+}

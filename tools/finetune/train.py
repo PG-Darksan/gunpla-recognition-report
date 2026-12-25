@@ -4,6 +4,7 @@ import zoo,aug
 from collections import defaultdict
 C=dict(name='x',model='vit_s16',mode='full',loss='arc',aug='strong',lr=None,samples=6000,P=16,K=3,ld=1.0,pdrop=0.5,size=224,kits=0,imgs=0,seed=0,margin=.3,scale=30.,alphas=[.25,.5,.75,1.],seen=True,threads=4,save=True,exclude='',lowmem=False)  # exclude：学習から外すキットの一覧（JSON の配列）のファイル名。lowmem：10億個級のモデルを 16GB の計算機で全層学習する為の省メモリ版（lowmem.py）
 BF16='amx_bf16' in open('/proc/cpuinfo').read()  # 対応していない CPU では低精度が逆に遅いので使わない
+C.update(early=True,eval_every=25,patience=3,min_delta=0.)  # 早期停止：eval_every 歩毎に検証用キットで採点し、最高点を min_delta 点より多く上回らない事が patience 回続いたら打ち切る。samples は学習の長さの上限になる
 C.update(json.loads(sys.argv[1])); torch.set_num_threads(C['threads']); torch.manual_seed(C['seed']); os.makedirs('runs',exist_ok=True)
 D=json.load(open('sets.json')); R=json.load(open('rows.json')); X=np.load('X.npy',mmap_mode='r'); M=np.load('M.npy',mmap_mode='r'); E=np.load('E.npy',mmap_mode='r')
 G=len(D['gal']); Q=D['Q']; qk=np.array([q[1] for q in Q]); qg=np.array([q[2] for q in Q]); qt=np.array([q[3] for q in Q]); ks=np.array(D['ksplit'])
@@ -34,7 +35,7 @@ def prep(a):
     x=(torch.from_numpy(a).permute(0,3,1,2).float()-mean)/std; return x.contiguous(memory_format=torch.channels_last) if CNN else x
 def embed(m,idx,bs=64):
     m.eval(); o=[]
-    with torch.inference_mode(),torch.autocast('cpu',torch.bfloat16,enabled=BF16):
+    with torch.inference_mode(),torch.autocast('cpu',torch.bfloat16,enabled=BF16,cache_enabled=not C['lowmem']):
         for s in range(0,len(idx),bs):
             a=torch.from_numpy(np.stack([E[i] for i in idx[s:s+bs]])).permute(0,3,1,2).float()
             a=F.interpolate(a,size=(C['size'],)*2,mode='bicubic',antialias=True,align_corners=False).clamp(0,255); a=(a-mean)/std
@@ -47,6 +48,21 @@ def metrics(ge,qe,sel,gallery=None):
     from scipy.stats import rankdata
     r=rankdata(np.concatenate([pos,neg])); auc=(r[:len(pos)].sum()-len(pos)*(len(pos)+1)/2)/(len(pos)*len(neg))
     o=dict(n=int(len(t)),top1=float((rk==0).mean()*100),top5=float((rk<5).mean()*100),top8=float((rk<8).mean()*100),mrr=float((1/(rk+1)).mean()),auc=float(auc)); return o,rk
+vi=np.where(qg=='val')[0]; ti=np.where(qg!='val')[0] if C['seen'] else np.where(qg=='test')[0]; vg=np.sort(np.concatenate([np.where(ks=='val')[0],np.where(ks=='train')[0][::2][:200]])); og=np.setdiff1d(np.arange(G),vg)
+def val_score(m):
+    """検証用キットだけで採点する（棚は検証用と学習用の一部。テスト用キットは使わない）"""
+    gv=embed(m,vg); g=np.zeros((G,gv.shape[1]),np.float32); g[vg]=gv; q=np.zeros((len(Q),g.shape[1]),np.float32); q[vi]=embed(m,[G+i for i in vi]); return report(g,q,'val',vg)['macro_top1']
+class EarlyStop:
+    """検証の点が一番高かった時の重みをディスクに置き、伸びなくなったら知らせる"""
+    def __init__(s,m): s.m=m; s.f=f"runs/{C['name']}.best.pt"; s.log=[]; s.best=None; s.step=0; s.bad=0; s.sec=0
+    def check(s,step):
+        t=time.time(); ck=C['lowmem'] and hasattr(s.m,'set_grad_checkpointing'); ck and s.m.set_grad_checkpointing(False); v=val_score(s.m); ck and s.m.set_grad_checkpointing(True); s.log.append([step,round(v,2)])
+        if s.best is None or v>s.best+C['min_delta']: s.best=v; s.step=step; s.bad=0; torch.save(s.m.state_dict(),s.f)
+        else: s.bad+=1
+        s.sec+=time.time()-t; print(C['name'],'検証',step,round(v,2),'最高',round(s.best,2),f'({s.step}歩目)',flush=True); return s.bad>=C['patience']
+    def restore(s):  # 最高点の時の重みに戻す
+        if s.step!=s.log[-1][0]: s.m.load_state_dict(torch.load(s.f,mmap=True,weights_only=True))
+        C['lowmem'] or os.remove(s.f)  # 省メモリ版は、採点中に止まっても再開出来る様に、最後に消す
 def report(ge,qe,grp,gallery=None):
     o={}
     for T in('T1','T2','T3','T4'): o[T]=metrics(ge,qe,np.where((qg==grp)&(qt==T))[0],gallery)[0]
@@ -69,6 +85,10 @@ if C['mode'] not in('frozen',):
     dim=getattr(model,'head_hidden_size',None) or model.num_features; proj=nn.Linear(dim,dim,bias=False)
     with torch.no_grad(): proj.weight.copy_(torch.eye(dim))
     use_proj=mode=='head'; W=nn.Parameter(F.normalize(torch.randn(len(tk),dim),dim=1)); logs=nn.Parameter(torch.tensor(np.log(1/.07),dtype=torch.float32))
+    class PW(nn.Module):
+        def __init__(s,m,p): super().__init__(); s.m=m; s.p=p
+        def forward(s,x): return s.p(s.m(x))
+    final=PW(model,proj) if use_proj else model; es=EarlyStop(final) if C['early'] else None
     def group(n):
         if C['ld']==1 or not VIT: return 1.
         d=int(n.split('.')[1])+1 if n.startswith('blocks.') else 0 if n.startswith(('patch_embed','pos_embed','cls_token')) else nb+1
@@ -87,7 +107,7 @@ if C['mode'] not in('frozen',):
                 a=np.stack([np.asarray(aug.Image.fromarray(np.asarray(X[by[k][0]])).resize((C['size'],)*2)) for k in tk[s:s+64]])
                 with torch.autocast('cpu',torch.bfloat16,enabled=BF16,cache_enabled=not C['lowmem']): L.append(F.normalize(model(prep(a)).float(),dim=1))
             W.copy_(torch.cat(L)-torch.cat(L).mean(0)*.0); model.train(); [m.eval() for m in model.modules() if isinstance(m,nn.BatchNorm2d)]
-    if C['lowmem']: lowmem.trim(); opt=lowmem.AdamW(pg); done,sec=lowmem.resume(C,model,W,opt,hist); ntrain=done*bs; t0=time.time()-sec if done else t0; saved=time.time()
+    if C['lowmem']: lowmem.trim(); opt=lowmem.AdamW(pg); done,sec=lowmem.resume(C,model,W,opt,hist,es); ntrain=done*bs; t0=time.time()-sec if done else t0; saved=time.time()
     for st,(a,y) in enumerate(dl):
         if C['lowmem'] and st<done: continue
         a=torch.as_tensor(a).numpy(); y=torch.as_tensor(y); f=min(1,(st+1)/max(1,steps*.1))*(.5*(1+np.cos(np.pi*st/steps))*.98+.02)
@@ -104,20 +124,19 @@ if C['mode'] not in('frozen',):
             d=1-z@z.T; same=y[:,None]==y[None]; hp=(d*same).max(1)[0]; hn=(d+same*9).min(1)[0]; loss=F.softplus((hp-hn)*10).mean()
         loss.backward(); C['lowmem'] or torch.nn.utils.clip_grad_norm_([p for g in opt.param_groups for p in g['params']],1.); opt.step(); opt.zero_grad(set_to_none=True); hist.append(round(float(loss.detach()),4)); ntrain+=n
         if st%20==0 or (C['lowmem'] and st<3): print(C['name'],st,steps,hist[-1],round(time.time()-t0),'s',*([lowmem.mem()] if C['lowmem'] else []),flush=True)
-        if C['lowmem'] and (st+1==steps or time.time()-saved>float(os.environ.get('CKPT_SEC',900))): lowmem.ckpt(C,st+1,model,W,opt,hist,time.time()-t0); saved=time.time()
+        if es and ((st+1)%C['eval_every']==0 or st+1==steps):
+            if es.check(st+1): break
+            model.train(); [m.eval() for m in model.modules() if isinstance(m,nn.BatchNorm2d)]
+        if C['lowmem'] and (st+1==steps or time.time()-saved>float(os.environ.get('CKPT_SEC',900))): lowmem.ckpt(C,st+1,model,W,opt,hist,time.time()-t0,es); saved=time.time()
+    if es: es.restore()
     if mode=='lora':
         for b in model.blocks:
             for o,nme in((b.attn,'qkv'),(b.mlp,'fc1')):
                 l=getattr(o,nme); 
                 with torch.no_grad(): l.l.weight+=(l.a@l.b).T
                 setattr(o,nme,l.l)
-    if use_proj:
-        class PW(nn.Module):
-            def __init__(s,m,p): super().__init__(); s.m=m; s.p=p
-            def forward(s,x): return s.p(s.m(x))
-        final=PW(model,proj)
 ttrain=time.time()-t0; res=dict(cfg=C,lr=lr,train_kits=len(tk),train_images=sum(len(by[k]) for k in tk),samples=ntrain,train_sec=round(ttrain),loss=[float(np.mean(hist[i:i+10])) for i in range(0,len(hist),10)])
-vi=np.where(qg=='val')[0]; ti=np.where(qg!='val')[0] if C['seen'] else np.where(qg=='test')[0]; vg=np.sort(np.concatenate([np.where(ks=='val')[0],np.where(ks=='train')[0][::2][:200]])); og=np.setdiff1d(np.arange(G),vg)
+if C['mode']!='frozen': res['early']=dict(max_steps=steps,steps=len(hist),best_step=es.step,val=es.log,val_sec=round(es.sec)) if es else None  # None は、早期停止なしで最後まで学習した結果
 def full_eval(m):
     e=embed(m,list(range(G))+[G+i for i in range(len(Q))]); return e[:G],e[G:]
 if C['mode']=='frozen':

@@ -26,23 +26,24 @@ def spill(model,tag,C):
     os.makedirs('spill',exist_ok=True); f=f"spill/{C['name']}.{tag}.pt"; torch.save(model.state_dict(),f); return torch.load(f,mmap=True,weights_only=True)
 def trim(): import gc; gc.collect(); libc.malloc_trim(0)
 def mem(): return ' '.join(f'{k}={int(l.split()[1])/1e6:.1f}GB' for l in open('/proc/self/status') for k in('RssAnon','VmHWM') if l.startswith(k))
-def ckpt(C,st,model,W,opt,hist,sec):
+def ckpt(C,st,model,W,opt,hist,sec,es=None):
     """st 歩目迄の状態を保存する。書き終わってから入れ替えるので、途中で落ちても前の分が残る"""
     f=f"spill/{C['name']}.ckpt.pt"; ps=[p for g in opt.param_groups for p in g['params']]
-    torch.save(dict(cfg={k:v for k,v in C.items() if k!='threads'},st=st,model=model.state_dict(),W=W.data,opt=[opt.st[p] for p in ps],t=opt.t,hist=hist,sec=sec,rng=torch.get_rng_state()),f+'.tmp')
+    torch.save(dict(cfg={k:v for k,v in C.items() if k!='threads'},st=st,model=model.state_dict(),W=W.data,opt=[opt.st[p] for p in ps],t=opt.t,hist=hist,sec=sec,rng=torch.get_rng_state(),es=dict(log=es.log,best=es.best,step=es.step,bad=es.bad,sec=es.sec) if es else None),f+'.tmp')
     fd=os.open(f+'.tmp',os.O_RDONLY); os.fsync(fd); os.posix_fadvise(fd,0,0,os.POSIX_FADV_DONTNEED); os.close(fd); os.replace(f+'.tmp',f)
-def resume(C,model,W,opt,hist):
+def resume(C,model,W,opt,hist,es=None):
     """保存した状態が有れば読み込み、(済んだ歩数, 掛かった秒数) を返す"""
     f=f"spill/{C['name']}.ckpt.pt"
     if not os.path.exists(f): return 0,0
-    d=torch.load(f,mmap=True,weights_only=True); assert d['cfg']=={k:v for k,v in C.items() if k!='threads'},'保存した時と条件が違う'
+    d=torch.load(f,mmap=True,weights_only=True); assert all(C[k]==v for k,v in {'early':False,**d['cfg']}.items()),'保存した時と条件が違う'  # 早期停止を足す前の保存も読める
     with torch.no_grad():
         for k,v in model.state_dict().items(): v.copy_(d['model'][k])
         W.copy_(d['W'])
         for p,(m,v) in zip([p for g in opt.param_groups for p in g['params']],d['opt']): opt.st[p][0].copy_(m); opt.st[p][1].copy_(v)
+    if es and d.get('es'): es.__dict__.update(d['es'])
     opt.t=d['t']; hist.extend(d['hist']); torch.set_rng_state(d['rng'].clone()); print(C['name'],'再開',d['st'],'歩目から',flush=True); return d['st'],d['sec']
 def clean(C):  # 採点迄終わったら、置いていた重みを消す
-    for t in('base','ft','ckpt'): os.path.exists(f"spill/{C['name']}.{t}.pt") and os.remove(f"spill/{C['name']}.{t}.pt")
+    for f in[f"spill/{C['name']}.{t}.pt" for t in('base','ft','ckpt')]+[f"runs/{C['name']}.best.pt"]: os.path.exists(f) and os.remove(f)
 def mix_(model,base,ft,al):
     """model ← base + al × (ft − base)。1個ずつ書き込む"""
     with torch.no_grad():
