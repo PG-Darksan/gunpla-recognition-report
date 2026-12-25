@@ -7,7 +7,7 @@ BF16='amx_bf16' in open('/proc/cpuinfo').read()  # 対応していない CPU で
 C.update(json.loads(sys.argv[1])); torch.set_num_threads(C['threads']); torch.manual_seed(C['seed']); os.makedirs('runs',exist_ok=True)
 D=json.load(open('sets.json')); R=json.load(open('rows.json')); X=np.load('X.npy',mmap_mode='r'); M=np.load('M.npy',mmap_mode='r'); E=np.load('E.npy',mmap_mode='r')
 G=len(D['gal']); Q=D['Q']; qk=np.array([q[1] for q in Q]); qg=np.array([q[2] for q in Q]); qt=np.array([q[3] for q in Q]); ks=np.array(D['ksplit'])
-VIT='vit' in C['model'] or 'siglip' in C['model']; CNN=C['model'] in('resnet50','mobilenetv3_l','effnetv2_s','convnext_t')
+VIT=C['model'].startswith(('vit','siglip','dinov','clip')); CNN=C['model'] in('resnet50','mobilenetv3_l','effnetv2_s','convnext_t','convnext_t22k')
 kw={}
 if VIT and C['mode']!='frozen' and C['pdrop']: kw['patch_drop_rate']=C['pdrop']
 model,norm=zoo.build(C['model'],img_size=C['size'] if C['size']!=224 else None,**kw)
@@ -53,7 +53,7 @@ class Lora(nn.Module):
     def __init__(s,l,r=16): super().__init__(); s.l=l; s.a=nn.Parameter(torch.randn(l.in_features,r)*.01); s.b=nn.Parameter(torch.zeros(r,l.out_features))
     def forward(s,x): return s.l(x)+(x@s.a@s.b)
 t0=time.time(); base={k:v.clone() for k,v in model.state_dict().items()}; hist=[]; ntrain=0
-lrd={'resnet50':2e-4,'mobilenetv3_l':3e-4,'effnetv2_s':2e-4,'convnext_t':5e-5}; lr=C['lr'] or lrd.get(C['model'],3e-5)
+lrd={'resnet50':2e-4,'mobilenetv3_l':3e-4,'effnetv2_s':2e-4,'convnext_t':5e-5,'convnext_t22k':5e-5}; lr=C['lr'] or lrd.get(C['model'],3e-5)
 if C['mode'] not in('frozen',):
     nb=len(model.blocks) if VIT else 0; mode=C['mode']
     if mode=='head':

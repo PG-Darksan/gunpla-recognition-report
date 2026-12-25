@@ -15,6 +15,8 @@
 | 6 | `6_build_sets.py` | 棚と評価問題を固定の乱数で作る |
 | 7 | `run_queue.py queue.json <スレッド数> [名前の先頭]` | 学習と評価をまとめて実行 |
 | 8 | `analyze.py` | 集計、95%区間、McNemar 検定 |
+| 9 | `extra.py`・`extra_an.py` | 切り抜き前処理と、棚の枚数を増やした時の比較 |
+| 10 | `fuse.py`・`fuse2.py` | 複数モデルの併用。`fuse2.py` は SigLIP＋DINOv2 の組を再学習の前後で比べる |
 
 1条件だけなら `python train.py '{"name":"test","model":"vit_b16","mode":"full"}'` で動きます。指定出来る項目は `train.py` の先頭の `C` を見て下さい。
 
@@ -27,4 +29,4 @@
 
 ## 使う重み（`$FT_WORK/dl_weights/` に置く）
 
-`zoo.py` の `ZOO` にファイル名が有ります。SigLIP 2・SigLIP・ViT（AugReg）は Google の公開バケット、Swin は公式の GitHub Releases、EfficientNetV2・ResNet50・MobileNetV3 は timm の GitHub Releases、ConvNeXt は Keras の公開バケットから入手出来ます。
+`zoo.py` の `ZOO` にファイル名が有ります。SigLIP 2・SigLIP・ViT（AugReg）は Google の公開バケット、Swin は公式の GitHub Releases、EfficientNetV2・ResNet50・MobileNetV3 は timm の GitHub Releases、ConvNeXt（1k版）は Keras の公開バケット、DINOv2・ConvNeXt（22k版）は Meta の公開サーバー（`dl.fbaipublicfiles.com`）、DINOv3・CLIP は Hugging Face から入手出来ます。DINOv3 は独自の利用許諾なので、使う前に条件を確認して下さい。

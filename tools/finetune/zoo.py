@@ -1,6 +1,7 @@
 """公開されている学習済みの重みを timm のモデルに読み込む"""
 import os
-import torch, timm, h5py, pickle, types, numpy as np
+import importlib, re, torch, timm, h5py, pickle, types, numpy as np
+from safetensors.torch import load_file
 W=os.path.join(os.environ.get('FT_WORK','.'),'dl_weights','')
 IN=((0.485,0.456,0.406),(0.229,0.224,0.225)); H=((.5,.5,.5),(.5,.5,.5))
 ZOO={ # name: (timm arch, file, norm, 表示名, 事前学習)
@@ -12,9 +13,15 @@ ZOO={ # name: (timm arch, file, norm, 表示名, 事前学習)
  'convnext_t':('convnext_tiny','convnext_t_top.h5',IN),
  'effnetv2_s':('tf_efficientnetv2_s','effnetv2_s_21k.pth',H),
  'resnet50':('resnet50','resnet50_a1.pth',IN),
+ 'dinov2_b14':('vit_base_patch14_dinov2','dinov2_b14.pth',IN),
+ 'dinov2_s14':('vit_small_patch14_dinov2','dinov2_s14.pth',IN),
+ 'convnext_t22k':('convnext_tiny','convnext_t_22k.pth',IN),
+ 'dinov3_b16':('vit_base_patch16_dinov3','dinov3_b16.safetensors',IN),
+ 'clip_b16':('vit_base_patch16_clip_224','clip_b16.safetensors',((0.48145466,0.4578275,0.40821073),(0.26862954,0.26130258,0.27577711))),
  'mobilenetv3_l':('mobilenetv3_large_100','mobilenetv3_l.pth',IN),
 }
 def safe_load(p):
+    if p.endswith('.safetensors'): return load_file(p)
     try: return torch.load(p,map_location='cpu',weights_only=True)
     except pickle.UnpicklingError: pass
     class U(pickle.Unpickler):  # 旧形式用。テンソル復元に必要な型だけを許可
@@ -55,11 +62,15 @@ def build(name,num_classes=0,img_size=None,**kw):
         m=timm.create_model(arch,pretrained=False,**kw); m.load_state_dict(keras_convnext(W+file),strict=True)
         if num_classes==0: m.reset_classifier(0)
         return m,norm
-    if img_size and 'vit' in arch: kw.update(img_size=img_size)
+    if 'patch14_dinov2' in arch: kw.update(img_size=img_size or 224)
+    elif img_size and 'vit' in arch: kw.update(img_size=img_size)
     m=timm.create_model(arch,pretrained=False,num_classes=0,**kw)
     if file.endswith('.npz'): m.load_pretrained(W+file)
     else:
         sd=safe_load(W+file); sd=sd.get('model',sd)
+        if name.startswith(('dinov','clip','convnext')):  # 公式の形式を timm の形に直す
+            mod={'dinov2':'vision_transformer','clip':'vision_transformer','convnext':'convnext','dinov3':'eva'}[re.match('dinov2|dinov3|clip|convnext',name)[0]]
+            sd=importlib.import_module('timm.models.'+mod).checkpoint_filter_fn(sd,m)
         if name=='swin_t':
             from timm.models.swin_transformer import checkpoint_filter_fn; sd=checkpoint_filter_fn(sd,m)
         r=m.load_state_dict(sd,strict=False); bad=[k for k in r.missing_keys if 'relative_position_index' not in k and 'attn_mask' not in k]
