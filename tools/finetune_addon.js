@@ -1,4 +1,74 @@
-/* 発展検証 ④ 微調整検証：DATA.finetune_study を表と図にする */
+/* ローカルNNの微調整検証：DATA.finetune_study を表と図にする（発展検証④と、総合比較の先頭） */
+
+// 総合比較の「全9モデル」の表2つに足す、ローカルNNの1行
+function ftOverviewRow(table) {
+  const r = DATA && DATA.finetune_study && DATA.finetune_study.overview && DATA.finetune_study.overview.row;
+  if (!r) return "";
+  const heat = (v) => `<span class="heat-cell" style="${heatStyle(v)}">`;
+  const none = `<td class="num">—</td>`, untested = `<td class="num">—<div class="price-sub">未検証</div></td>`;
+  const name = `<td><span class="vendor-pill vec">ローカルNN</span> <strong>${esc(r.name)}</strong><div class="price-sub">${esc(r.sub)}</div></td>`;
+  const cells = table === "matrix"
+    ? `<td class="num">${heat(r.top1)}${r.top1.toFixed(1)}%</span></td>${none}${none}
+       <td class="num"><strong>${esc(r.auc)}</strong><div class="price-sub">再学習前 ${esc(r.auc_before)}</div></td>${untested}${untested}${untested}
+       <td class="num"><strong>¥0</strong><div class="price-sub">自前の計算機</div></td>`
+    : `<td class="num"><strong>${r.top1.toFixed(1)}%</strong><div class="price-sub">再学習前 ${r.top1_before.toFixed(1)}%</div></td>
+       ${r.tiers.map((v) => `<td class="num">${heat(v)}${v}%</span></td>`).join("")}${none}
+       <td class="num">+${r.fix} / −${r.brk}<div class="price-sub">再学習前と比較</div></td>`;
+  return `<tr class="highlight-row">${name}${cells}</tr>`;
+}
+
+function renderFinetuneOverview(S) {
+  const O = S.overview;
+  ["ov-ft-lead", "ov-ft-card", "ov-ft-figure"].forEach((id) => { if ($(id)) $(id).hidden = !O; });
+  if (!O || !$("ov-ft-card")) return;
+  setHtml("ov-ft-lead", O.lead_html);
+  const c = O.card;
+  setHtml("ov-ft-card", `<div class="rec-card-kicker">${esc(c.kicker)}</div>
+    <h4>${esc(c.name)} <span class="model-id-code">${esc(c.models)}</span></h4>
+    <div class="rec-card-metrics">${c.metrics.map((m) => `<span>${esc(m)}</span>`).join("")}</div>
+    <p>${c.body_html} <button type="button" class="ov-ft-more">比較の図を見る ↓</button></p>`);
+  $("ov-ft-card").querySelector(".ov-ft-more").addEventListener("click", () => {
+    const top = $("ov-ft-figure").getBoundingClientRect().top + scrollY - document.querySelector(".topbar").offsetHeight - 14;
+    scrollTo({ top, behavior: "smooth" });
+  });
+  setHtml("ov-ft-note", O.note_html);
+}
+
+// モデルの構造と、学習した層の図解（finetune_study.arch）
+function renderFinetuneArch(S) {
+  const A = S.arch;
+  ["ft-arch", "ft-arch2", "ov-ft-arch-btn"].forEach((id) => { if ($(id)) $(id).hidden = !A; });
+  if (!A || !$("ft-arch-models")) return;
+  const pct = (v) => `${Number(v).toFixed(1)}%`;
+  const box = (c, stage) => `<div class="fa-box ${c.c}">${stage ? `<span class="fa-stage">${esc(stage)}</span>` : ""}
+    ${c.bars ? `<span class="fa-bars" aria-hidden="true">${"<i></i>".repeat(c.bars)}</span>` : ""}
+    ${c.t ? `<b>${esc(c.t)}</b>` : ""}${c.s ? `<small>${esc(c.s)}</small>` : ""}${c.n ? `<em>${esc(c.n)}</em>` : ""}${c.diff ? `<span class="fa-diff">違い</span>` : ""}</div>`;
+  setHtml("ft-arch-lead", A.lead_html);
+  setHtml("ft-arch-models", `<div class="fa-row fa-heads" aria-hidden="true"><div>モデル</div>${A.stages.map((s) => `<div>${esc(s)}</div>`).join("")}</div>` + A.models.map((m) => {
+    const scores = m.keys.map((k) => S.models.find((x) => x.name === k)).filter(Boolean)
+      .map((x) => `<span>${m.keys.length > 1 ? `${esc(x.name.split(" ")[0])} ` : ""}${pct(x.before.macro)} → <strong>${pct(x.after.macro)}</strong></span>`).join("");
+    return `<section class="fa-row" aria-label="${esc(m.name)}"><div class="fa-model"><h5>${esc(m.name)}</h5><p class="fa-total">${esc(m.total)}</p><p>${esc(m.pre)}</p><p class="fa-score">1位正解率（582択）${scores}</p></div>${m.cells.map((c, i) => box(c, A.stages[i])).join("")}</section>`;
+  }).join(""));
+  const flow = (items) => items.map((c) => (c.items ? `<div class="fa-group${c.back ? " back" : ""}"><span class="fa-label">${esc(c.label)}</span>${c.items.map((x) => box(x)).join("")}</div>` : box(c))).join("");
+  setHtml("ft-arch-block", flow(A.block.flow));
+  setHtml("ft-arch-block-note", A.block.note_html);
+  setHtml("ft-arch-train", flow(A.training.flow));
+  setHtml("ft-arch-train-note", A.training.note_html);
+  // 14本＝入口・12段・正規化、15本目＝後から足した変換
+  const on = { full: (i) => i < 14, last: (i) => i > 8 && i < 14, head: (i) => i === 14, lora: () => false };
+  setHtml("ft-arch-ranges", A.ranges.items.map((r, k) => {
+    const res = S.conditions[A.ranges.ref].items[k];
+    const rows = Array.from({ length: 15 }, (_, i) => `<i class="${i === 14 && r.kind !== "head" ? "blank" : on[r.kind](i) ? "train" : r.kind === "lora" && i > 0 && i < 13 ? "lora" : "frozen"}"></i>`).join("");
+    return `<div><h5>${esc(r.name)}</h5><div class="fa-stack" role="img" aria-label="${esc(`${r.name}：${r.note}`)}">${rows}</div><p>${esc(r.note)}</p><p class="fa-total">${esc(r.count)}</p><p class="fa-rate">1位正解率（4条件の平均）</p><p class="fa-big">${pct(res.macro)}</p><p>背景差し替え（T3）だけなら ${pct(res.tiers[2])}</p></div>`;
+  }).join(""));
+  setHtml("ft-arch-ranges-note", A.ranges.note_html);
+  setHtml("ft-arch-basis", A.basis_html);
+  const go = $("ov-ft-arch-btn");
+  if (go) go.addEventListener("click", () => requestAnimationFrame(() => {
+    scrollTo({ top: $("ft-arch").getBoundingClientRect().top + scrollY - document.querySelector(".topbar").offsetHeight - 14, behavior: "instant" });
+  }));
+}
+
 function renderFinetuneStudy() {
   const S = DATA && DATA.finetune_study;
   if (!S || !$("ft-models")) return;
@@ -18,21 +88,27 @@ function renderFinetuneStudy() {
   const L = S.legacy;
   if (!L) { if ($("ft-legacy")) $("ft-legacy").hidden = true; }
   else {
-    setHtml("ft-legacy-plot", L.rows.map((r) => {
+    const plot = L.rows.map((r) => {
       const tip = `<strong>${esc(r.name)}</strong><br>${r.top1}%${r.ci ? `（95%区間 ${r.ci.join("〜")}）` : ""}<br>${esc(tierText(r.tiers))}`;
       return `<div class="ft-name"><b>${esc(r.name)}</b><div class="price-sub">${esc(r.sub)}</div></div>
         <div class="ft-track" tabindex="0" data-ft-tip="${esc(tip)}">${r.ci ? `<span class="ft-line${r.kind === "ai" ? " ai" : ""}" style="left:${x(r.ci[0])};width:${w(r.ci[0], r.ci[1])}"></span>` : ""}<span class="ft-dot ${r.kind}" style="left:${x(r.top1)}"></span></div>
         <div class="ft-val">${r.top1}%</div>`;
-    }).join("") + axis);
+    }).join("") + axis;
+    setHtml("ft-legacy-plot", plot);
+    setHtml("ov-ft-legacy-plot", plot);
     setHtml("ft-legacy-body", L.body_html);
   }
 
-  setHtml("ft-models", S.models.map((m) => {
+  const models = S.models.map((m) => {
     const tip = `<strong>${esc(m.name)}</strong><br>微調整前 ${f1(m.before.macro)}%（95%区間 ${m.before.ci.join("〜")}）<br>微調整後 ${f1(m.after.macro)}%（95%区間 ${m.after.ci.join("〜")}）<br>${esc(tierText(m.after.tiers))}`;
     return `<div class="ft-name"><b>${esc(m.name)}</b><div class="price-sub">${esc(m.pre)} · ${esc(m.params)}</div></div>
       <div class="ft-track" tabindex="0" data-ft-tip="${esc(tip)}"><span class="ft-line" style="left:${x(m.before.macro)};width:${w(m.before.macro, m.after.macro)}"></span><span class="ft-dot before" style="left:${x(m.before.macro)}"></span><span class="ft-dot after" style="left:${x(m.after.macro)}"></span></div>
       <div class="ft-val">${f1(m.after.macro)}%<small>${sign(m.after.macro - m.before.macro)} pt</small></div>`;
-  }).join("") + axis);
+  }).join("") + axis;
+  setHtml("ft-models", models);
+  setHtml("ov-ft-models", models);
+  renderFinetuneOverview(S);
+  renderFinetuneArch(S);
 
   setHtml("ft-model-rows", S.models.map((m, i) => `
     <tr class="${i === 0 ? "highlight-row" : ""}">
