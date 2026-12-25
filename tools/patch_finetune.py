@@ -6,7 +6,8 @@
 
 finetune_study.json を省くと、レポートに今入っている結果をそのまま使う（表示だけを直す時）。
 先頭の頁に出す文と数値は、その中の overview に書く。無ければ先頭の頁には何も出さない。
-モデルの構造と、学習した層の図解は arch に、学習設定と学習曲線は training に、モデルの大きさの比較は size に書く。
+モデルの構造と、学習した層の図解は arch に、学習設定と学習曲線は training に、モデルの大きさの比較は size に、
+開放型モデルの組み合わせ（生成AIと同じ100問）は open に書く。
 無ければその部分は出ない。
 --video を付けると、モデルの仕組みの解説動画を入れる（差し替える）。フォルダには models.mp4、
 models_video_poster.jpg、video.json（front/data.json の videos に書く1件分）を置く。一度入れれば、次からは付けなくて良い。
@@ -53,6 +54,16 @@ PANE = f"""<!-- {S} -->
       {LEGEND.format('<span><i class="after"></i>画像検索・再学習後</span><span><i class="before"></i>画像検索・再学習前</span><span><i class="ai"></i>生成AI</span><span><i class="ci"></i>95%区間</span>')}
       <div class="ft-plot" id="ft-legacy-plot"></div>
       <div id="ft-legacy-body" style="margin-top:14px;"></div>
+    </div>
+    <div class="figure-card" id="ft-open">
+      <div class="figure-head">
+        <h3 class="figure-title" id="ft-open-title"></h3>
+        <span class="figure-caption" id="ft-open-caption"></span>
+      </div>
+      <div class="callout" id="ft-open-lead" style="margin:0 0 14px; font-size:0.84rem;"></div>
+      {LEGEND.format('<span><i class="after"></i>開放型モデルの組</span><span><i class="before"></i>出発点</span><span><i class="ai"></i>生成AI</span><span><i class="ci"></i>95%区間</span>')}
+      <div class="ft-plot" id="ft-open-plot"></div>
+      <div id="ft-open-body" style="margin-top:14px;"></div>
     </div>
     <div class="figure-card">
       <div class="figure-head">

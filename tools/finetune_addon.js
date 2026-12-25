@@ -233,6 +233,23 @@ function renderFinetuneStudy() {
     setHtml("ft-legacy-body", L.body_html);
   }
 
+  // 開放型モデルの組み合わせ。段（g）毎に、点と95%区間を並べる
+  const O = S.open;
+  if ($("ft-open")) $("ft-open").hidden = !O;
+  if (O && $("ft-open-plot")) {
+    setHtml("ft-open-title", esc(O.title));
+    setHtml("ft-open-caption", esc(O.caption));
+    setHtml("ft-open-lead", O.lead_html);
+    setHtml("ft-open-plot", O.groups.map((g) => `<div class="ft-group">${esc(g.g)}</div>` + g.rows.map((r) => {
+      const v = (n) => (g.digits ? f1(n) : String(Math.round(n)));
+      const tip = `<strong>${esc(r.name)}</strong><br>${v(r.top1)}%${r.ci ? `（95%区間 ${r.ci.map(v).join("〜")}）` : ""}<br>${esc(S.tiers.map((n, i) => `${n} ${v(r.tiers[i])}%`).join(" ／ "))}`;
+      return `<div class="ft-name"><b>${esc(r.name)}</b><div class="price-sub">${esc(r.sub)}</div></div>
+        <div class="ft-track" tabindex="0" data-ft-tip="${esc(tip)}">${r.ci ? `<span class="ft-line${r.kind === "ai" ? " ai" : ""}" style="left:${x(r.ci[0])};width:${w(r.ci[0], r.ci[1])}"></span>` : ""}<span class="ft-dot ${r.kind}" style="left:${x(r.top1)}"></span></div>
+        <div class="ft-val">${v(r.top1)}%${r.delta ? `<small>${esc(r.delta)}</small>` : ""}</div>`;
+    }).join("")).join("") + axis);
+    setHtml("ft-open-body", O.body_html);
+  }
+
   const models = S.models.map((m) => {
     const tip = `<strong>${esc(m.name)}</strong><br>微調整前 ${f1(m.before.macro)}%（95%区間 ${m.before.ci.join("〜")}）<br>微調整後 ${f1(m.after.macro)}%（95%区間 ${m.after.ci.join("〜")}）<br>${esc(tierText(m.after.tiers))}`;
     return `<div class="ft-name"><b>${esc(m.name)}</b><div class="price-sub">${esc(m.pre)} · ${esc(m.params)}</div></div>
