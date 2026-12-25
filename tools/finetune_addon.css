@@ -31,6 +31,7 @@
 .ov-ft-cols .ft-plot { grid-template-columns: minmax(0, 178px) minmax(0, 1fr) 58px; }
 @media (max-width: 960px) { .ov-ft-cols { grid-template-columns: minmax(0, 1fr); } }
 .ov-ft-btns { display: flex; flex-wrap: wrap; gap: 10px; }
+.ov-ft-btns .pdf-cta-btn { flex-shrink: 1; }
 #ov-ft-arch-btn { color: #1d4ed8; background: var(--surface); }
 #ft-arch[hidden], #ft-arch2[hidden], #ov-ft-arch-btn[hidden] { display: none; }
 
