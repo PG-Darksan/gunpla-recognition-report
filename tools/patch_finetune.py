@@ -2,17 +2,20 @@
 """ローカルNN（手元で動く画像検索モデル）の微調整検証を、「発展検証」タブの④と、先頭の「総合比較」に載せる。
 何度実行しても1つだけになる。
 
-  REPORT_PASSWORD='閲覧パスワード' python3 tools/patch_finetune.py <作業フォルダ> [finetune_study.json] [--no-push]
+  REPORT_PASSWORD='閲覧パスワード' python3 tools/patch_finetune.py <作業フォルダ> [finetune_study.json] [--video=<フォルダ>] [--no-push]
 
 finetune_study.json を省くと、レポートに今入っている結果をそのまま使う（表示だけを直す時）。
 先頭の頁に出す文と数値は、その中の overview に書く。無ければ先頭の頁には何も出さない。
 モデルの構造と、学習した層の図解は arch に書く。無ければ図解は出ない。
+--video を付けると、モデルの仕組みの解説動画を入れる（差し替える）。フォルダには models.mp4、
+models_video_poster.jpg、video.json（front/data.json の videos に書く1件分）を置く。一度入れれば、次からは付けなくて良い。
 
 作業フォルダは公開リポジトリの外に作る。中身を取り出し、書き換え、閉じ直す迄を行う。
 結果の数値（finetune_study.json）は暗号化した data/ の中にだけ入り、このリポジトリに平文では残らない。
 """
 import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -22,6 +25,18 @@ S, E = "FT:START", "FT:END"
 
 BUTTON = '\n      <button type="button" class="subtab-btn" role="tab" data-subtab-group="advanced" data-subtab="adv-ft">④ ローカルNNの微調整検証</button>'
 JUMP = '\n      <button type="button" class="hero-quick-link emerald" data-jump-tab="advanced" data-jump-sub="adv-ft">★ ローカルNN（微調整）検証 →</button>'
+VIDEO_ID = "models"
+VIDEO_MARK = "    <!-- FT:VIDEO -->\n"
+VIDEO = """    <div class="figure-card" id="ft-video">
+      <div class="figure-head">
+        <h3 class="figure-title">動画：ViT・SigLIP 2・DINOv2 の仕組みと、学習のしかた（{length}）</h3>
+        <span class="figure-caption">3つの共通点と違い、写真の見え方、今回学習させた層と結果</span>
+      </div>
+      <div data-video="models"></div>
+      <p class="story-credit">動画の音声: VOICEVOX:九州そら。写真: dalong.net</p>
+    </div>
+"""
+VIDEO_QUICK = '\n      <span data-open-deck="models-video" data-label="▶ 画像AIの解説 ({short})"></span>'
 LEGEND = '<div class="ft-legend">{}</div>'
 ARCH_KEYS = '<span><i class="sq train"></i>学習した（重みを更新）</span><span><i class="sq calc"></i>重みが無い（計算だけ）</span>'
 PANE = f"""<!-- {S} -->
@@ -56,6 +71,7 @@ PANE = f"""<!-- {S} -->
       </div>
       <div class="callout" id="ft-model-note" style="margin:0; font-size:0.8rem;"></div>
     </div>
+    <!-- FT:VIDEO -->
     <div class="figure-card" id="ft-arch">
       <div class="figure-head">
         <h3 class="figure-title">図解：モデルの構造と、学習させた層</h3>
@@ -160,11 +176,12 @@ def once(text: str, anchor: str, new: str, label: str) -> str:
     return text.replace(anchor, new, 1)
 
 
-def patch(report: dict, study: dict) -> dict:
+def patch(report: dict, study: dict, video: dict | None = None) -> dict:
     body, css, js = report["body_html"], report["css"], report["js"]
     # 前回の分を外してから入れ直す（ボタンは名前を変えても外せる様に、行き先で探す）
     body = re.sub(rf" *<!-- {S} -->.*?<!-- {E} -->\n", "", body, flags=re.S)
     body = re.sub(r'\n *<button[^>]*data-(?:subtab|jump-sub)="adv-ft">[^<]*</button>', "", body)
+    body = re.sub(rf'\n *<span data-open-deck="{VIDEO_ID}-video"[^>]*></span>', "", body)
     for old, new in BODY_SWAPS:
         body = body.replace(new, old)
     for old, new in JS_SWAPS:
@@ -177,6 +194,12 @@ def patch(report: dict, study: dict) -> dict:
         sys.exit("「発展検証」の③のタブが見付かりません。何も変更していません。")
     body = body[: tab.end()] + BUTTON + body[tab.end():]
     body = once(body, "</div><!-- /#pane-advanced -->", PANE + "</div><!-- /#pane-advanced -->", "本文")
+    body = once(body, VIDEO_MARK, VIDEO.format(length=video["length"]) if video else "", "動画")
+    if video:
+        dev = re.search(r'<span data-open-deck="dev-video"[^>]*></span>', body)
+        if not dev:
+            sys.exit("先頭の頁の、動画のボタンの列が見付かりません。何も変更していません。")
+        body = body[: dev.end()] + VIDEO_QUICK.format(short=video["length"].replace("分", ":").replace("秒", "")) + body[dev.end():]
     jump = re.search(r'<button[^>]*data-jump-sub="adv-swap">.*?</button>', body, re.S)
     if jump:
         body = body[: jump.end()] + JUMP + body[jump.end():]
@@ -197,6 +220,21 @@ def patch(report: dict, study: dict) -> dict:
     return report
 
 
+def place_video(work: Path, source: str | None) -> dict | None:
+    """動画、表紙、章の一覧を作業フォルダに置き、その1件を返す。source が無ければ、今入っている1件を返す。"""
+    path = work / "front" / "data.json"
+    front = json.loads(path.read_text(encoding="utf-8"))
+    if source:
+        entry = json.loads((Path(source) / "video.json").read_text(encoding="utf-8"))
+        shutil.copyfile(Path(source) / entry["file"], work / "videos" / entry["file"])
+        shutil.copyfile(Path(source) / Path(entry["poster"]).name, work / "images" / entry["poster"])
+        others = [v for v in front["videos"] if v["id"] != VIDEO_ID]
+        at = next((i + 1 for i, v in enumerate(others) if v["id"] == "dev"), len(others))
+        front["videos"] = [*others[:at], entry, *others[at:]]
+        path.write_text(json.dumps(front, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    return next((v for v in front["videos"] if v["id"] == VIDEO_ID), None)
+
+
 def main() -> None:
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     if len(args) not in (1, 2):
@@ -209,7 +247,8 @@ def main() -> None:
     study = json.loads(Path(args[1]).read_text(encoding="utf-8")) if len(args) == 2 else report["data"].get("finetune_study")
     if not study:
         sys.exit("レポートに微調整検証の結果が入っていません。finetune_study.json を指定して下さい。")
-    report = patch(report, study)
+    source = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--video=")), None)
+    report = patch(report, study, place_video(work, source))
     path.write_text(json.dumps(report, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print("微調整検証を差し込みました。")
     if "--no-push" not in sys.argv:
