@@ -2,7 +2,7 @@
 import json,sys,time,os,copy,numpy as np,torch,torch.nn as nn,torch.nn.functional as F
 import zoo,aug
 from collections import defaultdict
-C=dict(name='x',model='vit_s16',mode='full',loss='arc',aug='strong',lr=None,samples=6000,P=16,K=3,ld=1.0,pdrop=0.5,size=224,kits=0,imgs=0,seed=0,margin=.3,scale=30.,alphas=[.25,.5,.75,1.],seen=True,threads=4,save=True,exclude='',lowmem=False)  # exclude：学習から外すキットの一覧（JSON の配列）のファイル名。lowmem：10億個級のモデルを 16GB の計算機で全層学習する為の省メモリ版（lowmem.py）
+C=dict(name='x',model='vit_s16',mode='full',loss='arc',aug='strong',lr=None,samples=6000,P=16,K=3,ld=1.0,pdrop=0.5,size=224,kits=0,imgs=0,seed=0,margin=.3,scale=30.,alphas=[.25,.5,.75,1.],seen=True,threads=4,save=True,exclude='',extra='',lowmem=False)  # exclude：学習から外すキットの一覧（JSON の配列）のファイル名。extra：学習に足す写真（棚のカタログ写真等）の .npz。x＝写真、m＝切り抜き、k＝製品名。lowmem：10億個級のモデルを 16GB の計算機で全層学習する為の省メモリ版（lowmem.py）
 BF16='amx_bf16' in open('/proc/cpuinfo').read()  # 対応していない CPU では低精度が逆に遅いので使わない
 C.update(early=True,eval_every=25,patience=3,min_delta=0.)  # 早期停止：eval_every 歩毎に検証用キットで採点し、最高点を min_delta 点より多く上回らない事が patience 回続いたら打ち切る。samples は学習の長さの上限になる
 C.update(json.loads(sys.argv[1])); torch.set_num_threads(C['threads']); torch.manual_seed(C['seed']); os.makedirs('runs',exist_ok=True)
@@ -11,6 +11,10 @@ G=len(D['gal']); Q=D['Q']; qk=np.array([q[1] for q in Q]); qg=np.array([q[2] for
 rng=np.random.default_rng(C['seed']); by=defaultdict(list)
 for i in D['train']: by[R[i]['kit']].append(i)
 if C['exclude']: ex=set(json.load(open(C['exclude']))); by={k:v for k,v in by.items() if k not in ex}
+PX=lambda i:(np.asarray(X[i]),np.asarray(M[i]))
+if C['extra']:
+    XE=np.load(C['extra']); xe,me_=XE['x'],XE['m']; n0=len(X); PX=lambda i:(np.asarray(X[i]),np.asarray(M[i])) if i<n0 else (xe[i-n0],me_[i-n0])
+    for j,k in enumerate(XE['k']): by['+'+str(k)].append(n0+j)
 tk=sorted(by)
 if C['kits']: tk=sorted(rng.permutation(tk)[:C['kits']])
 if C['imgs']: by={k:[v[j] for j in np.sort(rng.permutation(len(v))[:C['imgs']])] for k,v in by.items()}
@@ -22,7 +26,7 @@ class DS(torch.utils.data.Dataset):
         r=np.random.default_rng((C['seed'],b)); ks_=r.permutation(len(tk))[:C['P']]; A=[];Y=[]
         for k in ks_:
             v=by[tk[k]]; js=r.permutation(len(v))[:C['K']] if len(v)>=C['K'] else r.integers(len(v),size=C['K'])
-            for j in js: A.append(np.asarray(aug.train_aug(np.asarray(X[v[j]]),np.asarray(M[v[j]]),r,C['size'],C['aug']))); Y.append(k)
+            for j in js: A.append(np.asarray(aug.train_aug(*PX(v[j]),r,C['size'],C['aug']))); Y.append(k)
         return np.stack(A),np.array(Y)
 if C['lowmem'] and C['mode']!='frozen': import lowmem; BATCH=lowmem.prebuild(DS(C['samples']//(C['P']*C['K'])),C)  # モデルを読む前に作る（後から子プロセスを作ると記憶量が倍になる）
 VIT=C['model'].startswith(('vit','siglip','dinov','clip')); CNN=C['model'] in('resnet50','mobilenetv3_l','effnetv2_s','convnext_t','convnext_t22k')
@@ -104,7 +108,7 @@ if C['mode'] not in('frozen',):
         if C['loss'] in('ce','arc'):
             model.eval(); L=[]
             for s in range(0,len(tk),64):
-                a=np.stack([np.asarray(aug.Image.fromarray(np.asarray(X[by[k][0]])).resize((C['size'],)*2)) for k in tk[s:s+64]])
+                a=np.stack([np.asarray(aug.Image.fromarray(PX(by[k][0])[0]).resize((C['size'],)*2)) for k in tk[s:s+64]])
                 with torch.autocast('cpu',torch.bfloat16,enabled=BF16,cache_enabled=not C['lowmem']): L.append(F.normalize(model(prep(a)).float(),dim=1))
             W.copy_(torch.cat(L)-torch.cat(L).mean(0)*.0); model.train(); [m.eval() for m in model.modules() if isinstance(m,nn.BatchNorm2d)]
     if C['lowmem']: lowmem.trim(); opt=lowmem.AdamW(pg); done,sec=lowmem.resume(C,model,W,opt,hist,es); ntrain=done*bs; t0=time.time()-sec if done else t0; saved=time.time()

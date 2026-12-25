@@ -15,7 +15,7 @@ def _one(i): return _ds[i]
 def prebuild(ds,C):
     """全歩数分の学習バッチを作り、ディスクに置く。同じ条件なら使い回す"""
     global _ds; from multiprocessing import get_context
-    key={k:C[k] for k in('samples','P','K','size','aug','kits','imgs','seed','exclude')}; os.makedirs('batches',exist_ok=True); f='batches/'+hashlib.md5(json.dumps(key,sort_keys=True).encode()).hexdigest()[:10]
+    key={k:C[k] for k in('samples','P','K','size','aug','kits','imgs','seed','exclude','extra')}; os.makedirs('batches',exist_ok=True); f='batches/'+hashlib.md5(json.dumps(key,sort_keys=True).encode()).hexdigest()[:10]
     if not os.path.exists(f+'.y.npy'):
         _ds=ds; t=time.time(); O=np.lib.format.open_memmap(f+'.x.npy','w+',np.uint8,(len(ds),C['P']*C['K'],C['size'],C['size'],3)); Y=[]
         with get_context('fork').Pool(4) as p:
