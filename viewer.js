@@ -4,6 +4,7 @@ const PDFJS = new URL("./vendor/pdfjs/", import.meta.url).href;
 
 const DECKS = [
   { id: "story", label: "写真から型番・部品を当てる", url: "downloads/accuracy_verification_story_slides.pdf.enc" },
+  { id: "nn", label: "画像AIの内部構造と、学習させた層", url: "downloads/local_nn_structure_slides.pdf.enc" },
   { id: "bom1", label: "図面から部品表 プラモデル編", url: "releases/drawing-to-bom-2026-12-24/drawing-to-bom-report.pdf" },
   { id: "bom2", label: "図面から部品表 産業用ロボット編", url: "releases/drawing-to-bom-part2-2026-12-24/drawing-to-bom-part2-report.pdf" },
 ];

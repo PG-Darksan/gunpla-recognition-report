@@ -37,6 +37,7 @@ VIDEO = """    <div class="figure-card" id="ft-video">
     </div>
 """
 VIDEO_QUICK = '\n      <span data-open-deck="models-video" data-label="▶ 画像AIの解説 ({short})"></span>'
+DECK_QUICK = '\n      <span data-open-deck="nn" data-label="画像AIの内部構造 (13枚)"></span>'
 LEGEND = '<div class="ft-legend">{}</div>'
 ARCH_KEYS = '<span><i class="sq train"></i>学習した（重みを更新）</span><span><i class="sq calc"></i>重みが無い（計算だけ）</span>'
 PANE = f"""<!-- {S} -->
@@ -76,6 +77,13 @@ PANE = f"""<!-- {S} -->
       <div class="figure-head">
         <h3 class="figure-title">図解：モデルの構造と、学習させた層</h3>
         <span class="figure-caption">入口から出口へ、矢印の順に進む。数字は重みの個数</span>
+      </div>
+      <div class="story-btns" id="ft-arch-deck" style="margin:0 0 14px;">
+        <span data-open-deck="nn" data-label="スライドで見る（13枚）"></span>
+        <div style="display:flex; flex-direction:column; gap:4px;">
+          <button type="button" class="dl-pack-btn bom-dl" data-enc-url="downloads/local_nn_structure_slides.pdf.enc" data-save-name="local_nn_structure_slides.pdf" style="cursor:pointer; font-family:inherit;">PDFを保存（0.5 MB）</button>
+          <div class="dl-status" style="font-size:0.72rem; color:var(--ink-muted);"></div>
+        </div>
       </div>
       <div class="callout" id="ft-arch-lead" style="margin:0 0 14px; font-size:0.84rem;"></div>
       {LEGEND.format(ARCH_KEYS + '<span><i class="sq none"></i>その部品が無い</span><span><b class="fa-diff">違い</b>ViT と違う所</span>')}
@@ -182,6 +190,7 @@ def patch(report: dict, study: dict, video: dict | None = None) -> dict:
     body = re.sub(rf" *<!-- {S} -->.*?<!-- {E} -->\n", "", body, flags=re.S)
     body = re.sub(r'\n *<button[^>]*data-(?:subtab|jump-sub)="adv-ft">[^<]*</button>', "", body)
     body = re.sub(rf'\n *<span data-open-deck="{VIDEO_ID}-video"[^>]*></span>', "", body)
+    body = body.replace(DECK_QUICK, "")
     for old, new in BODY_SWAPS:
         body = body.replace(new, old)
     for old, new in JS_SWAPS:
@@ -203,6 +212,11 @@ def patch(report: dict, study: dict, video: dict | None = None) -> dict:
     jump = re.search(r'<button[^>]*data-jump-sub="adv-swap">.*?</button>', body, re.S)
     if jump:
         body = body[: jump.end()] + JUMP + body[jump.end():]
+
+    story = re.search(r'<span data-open-deck="story" [^>]*></span>', body)
+    if not story:
+        sys.exit("先頭の頁の、スライドのボタンが見付かりません。何も変更していません。")
+    body = body[: story.end()] + DECK_QUICK + body[story.end():]
 
     lead_end = "で算出しました。\n    </p>\n"
     tiers, difficulty = '    <div class="rec-grid" id="ov-rec-grid"></div>', "    <!-- Gundam T1 / T2 / T3 / T4 Difficulty Breakdown"
