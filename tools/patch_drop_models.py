@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""古い生成AI（Gemini 2.5 Flash・3 Flash・3.5 Flash-Lite）の結果を、レポートから外す。何度実行しても同じ結果になる。
+"""古い生成AI（Gemini 2.5 Flash・3 Flash・3.5 Flash-Lite）と、版の記録が無い生成AIの結果を、レポートから外す。何度実行しても同じ結果になる。
 
   REPORT_PASSWORD='閲覧パスワード' python3 tools/patch_drop_models.py <作業フォルダ> [--no-push]
 
 表と図の元データから3モデルの行を外し、PDF抽出の平均と合計を残り6モデルで計算し直し、文章を合わせる。
-終わりに、3モデルの名前がどこにも残っていない事を確かめる。残っていれば、書き出さずに止まる。
+版の記録が無い物の外し方は drop_unversioned.py に有る。
+終わりに、外した物の名前がどこにも残っていない事を確かめる。残っていれば、書き出さずに止まる。
 作業フォルダは公開リポジトリの外に作る。
 """
 import json
@@ -12,6 +13,8 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+
+import drop_unversioned as unversioned
 
 TOOLS = Path(__file__).resolve().parent
 KEYS = {"gemini-2.5-flash", "gemini-3-flash", "gemini-3.5-flash-lite"}
@@ -57,6 +60,7 @@ SWAPS = [
     # 件数
     (r"120問×9＝1,080件", "120問×6＝720件"), (r"100問×9＝900件", "100問×6＝600件"), (r"1,980", "1,320"),
     (r"(?<![\d.])9 ?モデル", "6モデル"), (r"(?<!モデル中)(?<!\d)13モデル", "10モデル"), (r"(?<![\d.])8モデル", "6モデル"),
+    *unversioned.SWAPS,
 ]
 JS_SWAPS = [
     (r'  "gemini-(?:2\.5-flash|3\.5-flash-lite|3-flash)": "[^"]*",\n', ""),
@@ -71,6 +75,7 @@ JS_SWAPS = [
     (r"PDF抽出カバー率6段階推移", "PDF抽出カバー率5段階推移"), (r"6-Stage Ablation", "5-Stage Ablation"),
     (r"8 Models x 868", "6 Models x 868"), (r"8-Model table", "6-Model table"), (r"baseline \+ 9 models", "baseline + 6 models"),
     (r"idx >= 4", "idx === 4"), (r"fp_8model", "fp_total"),
+    *unversioned.JS_SWAPS,
 ]
 
 
@@ -119,7 +124,7 @@ def recount_pdf(pdf: dict) -> None:
 
 
 def patch_data(data: dict) -> dict:
-    data = drop_rows(data)
+    data = unversioned.patch_data(drop_rows(data))
     mm = data["multimodel_vlm"]
     if "total_models" in mm:
         mm["total_models"] = len(mm["model_id_rows"])
@@ -142,7 +147,7 @@ def patch(report: dict) -> dict:
 
 
 def check(name: str, text: str) -> None:
-    left = [text[max(0, m.start() - 40):m.end() + 40] for m in LEFT.finditer(text)]
+    left = [text[max(0, m.start() - 40):m.end() + 40] for rule in (LEFT, unversioned.LEFT) for m in rule.finditer(text)]
     if left:
         sys.exit(f"{name} に、外すはずのモデルが {len(left)} 箇所残っています。書き出していません。\n" + "\n".join(left[:20]))
 
@@ -160,7 +165,7 @@ def main() -> None:
         check(path.name, out[path])
     for path, text in out.items():
         path.write_text(text, encoding="utf-8")
-    print("古いモデルの結果を外しました。")
+    print("古いモデルと、版の記録が無いモデルの結果を外しました。")
     if "--no-push" not in sys.argv:
         subprocess.run([*build, "push", str(work)], check=True)
 
