@@ -87,8 +87,9 @@ if C['mode'] not in('frozen',):
                 a=np.stack([np.asarray(aug.Image.fromarray(np.asarray(X[by[k][0]])).resize((C['size'],)*2)) for k in tk[s:s+64]])
                 with torch.autocast('cpu',torch.bfloat16,enabled=BF16,cache_enabled=not C['lowmem']): L.append(F.normalize(model(prep(a)).float(),dim=1))
             W.copy_(torch.cat(L)-torch.cat(L).mean(0)*.0); model.train(); [m.eval() for m in model.modules() if isinstance(m,nn.BatchNorm2d)]
-    if C['lowmem']: lowmem.trim(); opt=lowmem.AdamW(pg)
+    if C['lowmem']: lowmem.trim(); opt=lowmem.AdamW(pg); done,sec=lowmem.resume(C,model,W,opt,hist); ntrain=done*bs; t0=time.time()-sec if done else t0; saved=time.time()
     for st,(a,y) in enumerate(dl):
+        if C['lowmem'] and st<done: continue
         a=torch.as_tensor(a).numpy(); y=torch.as_tensor(y); f=min(1,(st+1)/max(1,steps*.1))*(.5*(1+np.cos(np.pi*st/steps))*.98+.02)
         for g in opt.param_groups: g['lr']=g['base']*f
         with torch.autocast('cpu',torch.bfloat16,enabled=BF16,cache_enabled=not C['lowmem']): z=model(prep(a))
@@ -103,6 +104,7 @@ if C['mode'] not in('frozen',):
             d=1-z@z.T; same=y[:,None]==y[None]; hp=(d*same).max(1)[0]; hn=(d+same*9).min(1)[0]; loss=F.softplus((hp-hn)*10).mean()
         loss.backward(); C['lowmem'] or torch.nn.utils.clip_grad_norm_([p for g in opt.param_groups for p in g['params']],1.); opt.step(); opt.zero_grad(set_to_none=True); hist.append(round(float(loss.detach()),4)); ntrain+=n
         if st%20==0 or (C['lowmem'] and st<3): print(C['name'],st,steps,hist[-1],round(time.time()-t0),'s',*([lowmem.mem()] if C['lowmem'] else []),flush=True)
+        if C['lowmem'] and (st+1==steps or time.time()-saved>float(os.environ.get('CKPT_SEC',900))): lowmem.ckpt(C,st+1,model,W,opt,hist,time.time()-t0); saved=time.time()
     if mode=='lora':
         for b in model.blocks:
             for o,nme in((b.attn,'qkv'),(b.mlp,'fc1')):

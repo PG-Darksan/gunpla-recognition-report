@@ -5,6 +5,7 @@
   - 勾配と Adam の状態を 16ビット（bfloat16）で持つ。2次の状態は1歩の変化が丸めで消えるので、確率的に丸める
   - 学習前後の重みはディスクに置き、必要な所だけ読む
   - 学習バッチは先に全部作っておく（中身は通常版と同じ）
+  - 途中の状態を約15分毎に保存し、計算機が止まっても続きから再開する
 """
 import ctypes,hashlib,json,os,time,numpy as np,torch
 libc=ctypes.CDLL('libc.so.6'); libc.mallopt(-3,1<<20); libc.mallopt(-1,1<<20)  # 1MB 以上の領域は、使い終わったらすぐ OS に返す（断片化で数GB 溜まるのを防ぐ）
@@ -25,8 +26,23 @@ def spill(model,tag,C):
     os.makedirs('spill',exist_ok=True); f=f"spill/{C['name']}.{tag}.pt"; torch.save(model.state_dict(),f); return torch.load(f,mmap=True,weights_only=True)
 def trim(): import gc; gc.collect(); libc.malloc_trim(0)
 def mem(): return ' '.join(f'{k}={int(l.split()[1])/1e6:.1f}GB' for l in open('/proc/self/status') for k in('RssAnon','VmHWM') if l.startswith(k))
+def ckpt(C,st,model,W,opt,hist,sec):
+    """st 歩目迄の状態を保存する。書き終わってから入れ替えるので、途中で落ちても前の分が残る"""
+    f=f"spill/{C['name']}.ckpt.pt"; ps=[p for g in opt.param_groups for p in g['params']]
+    torch.save(dict(cfg={k:v for k,v in C.items() if k!='threads'},st=st,model=model.state_dict(),W=W.data,opt=[opt.st[p] for p in ps],t=opt.t,hist=hist,sec=sec,rng=torch.get_rng_state()),f+'.tmp')
+    fd=os.open(f+'.tmp',os.O_RDONLY); os.fsync(fd); os.posix_fadvise(fd,0,0,os.POSIX_FADV_DONTNEED); os.close(fd); os.replace(f+'.tmp',f)
+def resume(C,model,W,opt,hist):
+    """保存した状態が有れば読み込み、(済んだ歩数, 掛かった秒数) を返す"""
+    f=f"spill/{C['name']}.ckpt.pt"
+    if not os.path.exists(f): return 0,0
+    d=torch.load(f,mmap=True,weights_only=True); assert d['cfg']=={k:v for k,v in C.items() if k!='threads'},'保存した時と条件が違う'
+    with torch.no_grad():
+        for k,v in model.state_dict().items(): v.copy_(d['model'][k])
+        W.copy_(d['W'])
+        for p,(m,v) in zip([p for g in opt.param_groups for p in g['params']],d['opt']): opt.st[p][0].copy_(m); opt.st[p][1].copy_(v)
+    opt.t=d['t']; hist.extend(d['hist']); torch.set_rng_state(d['rng'].clone()); print(C['name'],'再開',d['st'],'歩目から',flush=True); return d['st'],d['sec']
 def clean(C):  # 採点迄終わったら、置いていた重みを消す
-    for t in('base','ft'): os.path.exists(f"spill/{C['name']}.{t}.pt") and os.remove(f"spill/{C['name']}.{t}.pt")
+    for t in('base','ft','ckpt'): os.path.exists(f"spill/{C['name']}.{t}.pt") and os.remove(f"spill/{C['name']}.{t}.pt")
 def mix_(model,base,ft,al):
     """model ← base + al × (ft − base)。1個ずつ書き込む"""
     with torch.no_grad():
