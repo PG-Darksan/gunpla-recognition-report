@@ -42,6 +42,7 @@ KEYS = {  # 見出しの書き方 → 出力の項目名
 }
 KEYMAP = {k: name for name, ks in KEYS.items() for k in ks.split()}
 UNIT = re.compile(r"^(?:[¥￥$€]\s*[\d,.]+(?:\s*\(.{1,6}\))?|[\d,.]+\s*(?:円|mm|cm|g|kg|個|点|枚|本|頁|%|v|w|a|年|月|日).*|\d+/\d+|[x×]\s*\d+|\d{4}[-/.]\d{1,2}(?:[-/.]\d{1,2})?)$", re.I)
+AMOUNT = re.compile(r"[¥￥$€]\s*[\d,.]+|\d{1,3}(?:,\d{3})+(?:\s*円)?|(?<![\w-])\d+(?:\.\d+)?\s*(?:円|mm|cm|kg|g|個|点|枚|本|頁|%|年|月|日|才|歳)|(?<![\w-])\d+/\d+(?![\w-])")  # 文の中の金額・寸法・縮尺
 TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9./_-]*")
 
 
@@ -65,6 +66,9 @@ def clean(lines):
         t, h = norm(r["text"]), r["box"][3] - r["box"][1]
         if not t or (r["score"] < 0.8 and len(t) <= 3) or (h > 1.8 * med and (len(t) <= 3 or r["score"] < 0.85)) or re.fullmatch(r"[\W_]+", t):
             continue
+        t = re.sub(r"(\d{1,3}(?:,\d{3})+)\s*[PpF丹田内]$", r"\1円", t)  # 「円」の読み違え
+        t = re.sub(r"(?<!\d)1/(144|100|72|60|48|35)(?=\d{1,3},\d{3})", r"1/\1 ", t)  # 縮尺と価格の間の、抜けた空白
+        t = re.sub(r"(?<=\d)(1/(?:144|100|72|60|48|35))(?=\s|$)", r" \1", t)  # 型番と縮尺の間も同じ
         out.append(dict(r, text=t.translate(KANJI) if kana else t))
     return out
 
@@ -164,7 +168,7 @@ def embedded(page, W, H):
         except Exception:
             continue
         b = [max(0, x0 * K), max(0, H - y1 * K), min(W, x1 * K), min(H, H - y0 * K)]
-        if min(b[2] - b[0], b[3] - b[1]) > 22 and max(b[2] - b[0], b[3] - b[1]) > 44:
+        if min(b[2] - b[0], b[3] - b[1]) > 14 and max(b[2] - b[0], b[3] - b[1]) > 44:
             out.append((b, o))
     return out
 
@@ -334,7 +338,7 @@ def figures(im, lines, lay, emb, hv, native):
             figs += [(p, None, "配置モデル") for p in main if min(p[2] - p[0], p[3] - p[1]) > 12]
         else:
             ids = [r["box"] for r in lines if inter(r["box"], b) > 0.7 * area(r["box"]) and any(w >= 1 for _, w in tokens(r))]
-            many = not native and (len(ids) >= 2 or area(b) > 0.2 * W * H)  # 何枚もの写真がまとまっていそうな時だけ、分け方を探す
+            many = not native and (len(ids) >= 2 or area(b) > 0.45 * W * H)  # 何枚もの写真がまとまっていそうな時だけ、分け方を探す
             figs += [(p, None, "配置モデル") for p in ((lattice(b, ids) or seams(im, b)) if many else [b])]
     band = [union([r["box"] for r in g]) for g in header_rows(lines)]
     for b in blobs:
@@ -343,6 +347,14 @@ def figures(im, lines, lay, emb, hv, native):
         if (sum(inter(b, f[0]) for f in figs) < 0.3 * area(b) and not any(inter(b, f[0]) > 0.5 * area(f[0]) for f in figs) and area(b) < 0.5 * W * H
                 and sum(inter(b, t) for t in text) < 0.35 * area(b) and sum(inter(b, t) > 0.7 * area(t) for t in text) < 3):  # 文字が3行以上入っている物は、仕様表等の枠
             figs.append((b, None, "塊"))
+    size = [area(f[0]) for f in figs if f[2] != "塊"]
+    if len(size) > 1:  # 写真の切れ端
+        figs = [f for f in figs if f[2] != "塊" or area(f[0]) > 0.1 * statistics.median(size)]
+    for f in list(figs):  # 写真の下端に敷かれた、文字の帯。すぐ上の写真と1つにする
+        a = f[0]
+        up = next((g for g in figs if g is not f and not g[1] and not f[1] and -30 < a[1] - g[0][3] < 14 and abs(a[0] - g[0][0]) < 14 and abs(a[2] - g[0][2]) < 14 and a[3] - a[1] < 0.35 * (g[0][3] - g[0][1])), None)
+        if up and any(inter(a, t) > 0.7 * area(t) for t in text):
+            figs = [(union([a, up[0]]), None, up[2]) if g is up else g for g in figs if g is not f]
     return figs
 
 
@@ -365,7 +377,7 @@ def tokens(r):
     whole = TOKEN.fullmatch(t)
     if whole:
         return [(t.rstrip("./"), 1.0)] if re.search(r"\d", t) else []
-    return [(w.rstrip("./"), 0.3) for w in TOKEN.findall(t) if re.search(r"\d", w) and not UNIT.match(w) and len(w) > 1]
+    return [(w.rstrip("./"), 0.3) for w in TOKEN.findall(AMOUNT.sub(" ", t)) if re.search(r"\d", w) and not UNIT.match(w) and len(w) > 1]
 
 
 def shape(t):
@@ -392,9 +404,12 @@ def cluster(f, d, figs, lines, W, H, taken=()):
                 if (d == "下" and y1 - 8 <= b[1] and b[3] <= lim + 8) or (d == "上" and b[3] <= y0 + 8 and b[1] >= lim - 8):
                     c.append(r)
         c.sort(key=lambda r: r["box"][1], reverse=d == "上")
-        out, edge = [], y1 if d == "下" else y0
+        out, edge = [], max([y1] + [g[3] for g in row if g[3] < lim]) if d == "下" else min([y0] + [g[1] for g in row if g[1] > lim])  # 高さの違う写真が並ぶ段では、段の端から数える
+        near = y1 if d == "下" else y0
         for r in c:
             b, lh = r["box"], r["box"][3] - r["box"][1]
+            if not out and (b[1] < edge if d == "下" else b[3] > edge):  # 段の端より手前に文字が有れば、自分の端から数える
+                edge = near
             if (b[1] - edge if d == "下" else edge - b[3]) > (max(4.5 * lh, 130) if not out else 1.5 * lh + 6):
                 break
             out.append(r)
@@ -441,15 +456,16 @@ def table_rows(figs, lines, hv, lay, W, H):
                 continue
             y = max(r["box"][1] for r in hd)
             hd = sorted([r for r in hd if abs(r["box"][1] - y) < 30], key=lambda r: r["box"][0])
-            if len(cols) > 1:  # この図の列と同じ表に入る見出しだけを使う
-                mark = [r for r in hd if key_of(r["text"]) == "図"]
-                if len(mark) == len(cols):
-                    first = hd.index(mark[0])
-                    size = len(hd) // len(cols)
-                    hd = hd[n * size:(n + 1) * size] if first < size else hd
+            span = None
+            if len(cols) > 1 and max(Counter(key_of(r["text"]) for r in hd).values()) > 1:  # 同じ見出しが繰り返す＝表が左右に並んでいる。図の列の間隔で区切る
+                cx = [statistics.mean((figs[j][0][0] + figs[j][0][2]) / 2 for j in q) for q in cols]
+                left = min([figs[i][0][0] for i in cols[0]] + [r["box"][0] for r in hd]) - 12
+                step = (cx[-1] - cx[0]) / (len(cx) - 1)
+                span = (left + n * step, left + (n + 1) * step)
+                hd = [r for r in hd if span[0] < (r["box"][0] + r["box"][2]) / 2 < span[1]]
             if len(hd) < 2:
                 continue
-            lo, hi = (hd[0]["box"][0] - 60, hd[-1]["box"][2] + 90)
+            lo, hi = span or (min([hd[0]["box"][0] - 60, *([reg[0]] if regions else []), *(figs[i][0][0] - 12 for i in g)]), max([hd[-1]["box"][2] + 90, *([reg[2]] if regions and len(cols) == 1 else [])]))
             rules, cv = grid(hv, reg)
             ctr = [((r["box"][0] + r["box"][2]) / 2, key_of(r["text"])) for r in hd]
 
@@ -462,6 +478,16 @@ def table_rows(figs, lines, hv, lay, W, H):
             bottom = min(reg[3], figs[g[-1]][0][3] + (figs[g[-1]][0][3] - figs[g[-1]][0][1]))
             body = [(r, column(r)) for r in lines if hd[0]["box"][3] < (r["box"][1] + r["box"][3]) / 2 < bottom and lo <= (r["box"][0] + r["box"][2]) / 2 <= hi
                     and not any(inter(r["box"], figs[i][0]) > 0.5 * area(r["box"]) for i in g)]
+            if not any(k == "型番" for _, k in ctr):  # 見出しから型番の列が分からない時は、中身で決める
+                code = [r for r, k in body if any(w >= 1 and re.search(r"[A-Za-z].*\d|\d.*[A-Za-z]|\d{4}", t) for t, w in tokens(r))]
+                if len(code) >= 0.6 * len(g) and len({r["text"] for r in code}) > 0.8 * len(code):
+                    x = statistics.median(r["box"][0] for r in code)
+                    body = [(r, "型番" if r in code and abs(r["box"][0] - x) < 25 else k) for r, k in body]
+            if not any(k == "個数" for _, k in ctr):  # 個数の見出しだけが読めず、隣の列に数字が混ざった時
+                for name in {k for _, k in body} - {"型番", "図", "個数", "価格", "寸法", "重量", "縮尺"}:
+                    num, oth = ([r for r, k in body if k == name and bool(re.fullmatch(r"\d{1,4}", r["text"])) == v] for v in (True, False))
+                    if len(num) >= 0.6 * len(g) and len(oth) >= 0.6 * len(g) and abs(statistics.median(r["box"][0] for r in num) - statistics.median(r["box"][0] for r in oth)) > 40:
+                        body = [(r, "個数" if r in num else k) for r, k in body]
             mid = lambda b: (b[1] + b[3]) / 2
             ys = sorted(mid(r["box"]) for r, k in body if k == "型番")
             ys = [y for i, y in enumerate(ys) if i == 0 or y - ys[i - 1] > 14] or [mid(figs[i][0]) for i in g]
@@ -493,6 +519,20 @@ def header_rows(lines):
         else:
             out.append([r])
     return [g for g in out if len(g) > 1]
+
+
+def mend_headers(lines):
+    """表の見出しの1字違い（「品番」→「品香」）を直す。候補が複数なら、その表にまだ無い項目を選ぶ"""
+    for g in header_rows(lines):
+        y = statistics.mean(r["box"][1] for r in g)
+        have = {key_of(r["text"]) for r in g}
+        for r in lines:
+            t = re.sub(r"\s", "", r["text"])
+            if abs(r["box"][1] - y) < 20 and not key_of(t) and 2 <= len(t) <= 6 and not re.search(r"[A-Za-z0-9]", t):
+                c = {KEYMAP[k]: k for k in JA if len(k) == len(t) and sum(a != b for a, b in zip(k, t)) == 1}
+                new = [n for n in c if n not in have] or list(c)
+                if len(new) == 1:
+                    r["text"] = c[new[0]]
 
 
 def reread_header(im, lines, eng):
@@ -530,7 +570,9 @@ def analyze(page, eng, ocr="auto"):
         lines = clean(eng.read(im))
         reread_header(im, lines, eng)
     emb = [] if scan else strips([(b, o) for b, o in emb if area(b) < 0.8 * W * H])
-    lines = merge_lines(lines)
+    lines = [r for r in merge_lines(lines) if not (re.fullmatch(r"[-–—]\s*\d{1,4}\s*[-–—]", r["text"]) and r["box"][1] > 0.9 * H)]  # 頁番号
+    if not native:
+        mend_headers(lines)
     lay = eng.layout(im)
     hv = find_rules(im)
     figs = figures(im, lines, lay, emb, hv, native or bool(emb))
@@ -549,6 +591,7 @@ def analyze(page, eng, ocr="auto"):
 def decide_shapes(pages, pattern):
     """文書全体で「図毎に1つずつ、違う値で現れる語の形」を探し、型番の形とする"""
     hit = defaultdict(lambda: defaultdict(dict))
+    total = sum(len(p["figs"]) for p in pages)
     for n, p in enumerate(pages):
         for i, c in enumerate(p["clusters"]):
             row = p["table"].get(i)
@@ -562,10 +605,22 @@ def decide_shapes(pages, pattern):
                     for t, w in tokens(r):
                         w *= 0.8 if d == "左" else 1
                         hit[shape(t)][(n, i)][t] = max(hit[shape(t)][(n, i)].get(t, 0), w)
+    one = defaultdict(lambda: defaultdict(list))  # 向き毎に、図の側にその形の語が1つだけ有る図の、語
+    for p in pages:
+        for i, c in enumerate(p["clusters"]):
+            for d in "下上右左内":
+                g = defaultdict(set)
+                for r in c[d]:
+                    for t, w in tokens(r):
+                        g[shape(t)].add(t)
+                for s, v in g.items():
+                    if len(v) == 1:
+                        one[s][d] += v
     out = {}
     for s, h in hit.items():
-        if max(max(f.values()) for f in h.values()) < 0.8 and not pattern:  # 文章の中にしか出て来ない語（対象年齢の「15」等）
-            continue
+        if max(max(f.values()) for f in h.values()) < 0.8 and not pattern:  # 文の中にしか出て来ない語は、殆どの図に違う値が1つずつ有る、長い物だけ（「15才」等を除く）
+            if not any(len(v) >= max(4, 0.6 * total) and len(set(v)) > 0.9 * len(v) and statistics.median(len(t) for t in v) >= 4 for v in one[s].values()):
+                continue
         vals = Counter(t for f in h.values() for t in f)
         uniq = len(vals) / max(1, sum(vals.values()))
         best = [max(f.values()) for f in h.values()]
@@ -643,7 +698,7 @@ def pick(rows, shapes, pattern):
                 k = max(k, 0.5)
             elif w >= 1 and (re.search(r"[A-Za-z]", t) or (t[0] == "0" and len(t) <= 3 and "A9" in shapes)):  # 「O4」を「04」と読んだ物も候補に残す
                 k = max(k, 0.15)
-            s = w * (1 if pattern else k)
+            s = w * (1 if pattern else k) * (1.1 if exact(t) == shapes.get("書き方") else 1)
             if s > best[0]:
                 best = (s, t, r)
     return best
@@ -654,6 +709,9 @@ def assign(pages, pattern=None):
     shapes = decide_shapes(pages, pattern)
     top = max(shapes.values(), default=0)
     shapes = {s: v / top for s, v in shapes.items() if v > 0.2 * top}
+    form = Counter(exact(t) for t in {t for p in pages for r in p["lines"] for t, w in tokens(r) if shapes.get(shape(t), 0) > 0.5})  # 同じ形（MSM-07 と HG-0012）なら、文書の中で一番多い書き方を選ぶ
+    if form:
+        shapes["書き方"] = form.most_common(1)[0][0]
     items = []
     for n, p in enumerate(pages):
         free = [i for i in range(len(p["figs"])) if i not in p["table"]]
@@ -664,7 +722,16 @@ def assign(pages, pattern=None):
             gap = [min(max(0, r["box"][1] - b[3], b[1] - r["box"][3], r["box"][0] - b[2], b[0] - r["box"][2]) for r in p["clusters"][i][d]) for i, g in zip(free, got) if g[2] for b in [p["figs"][i][0]]]
             score[d] = sum(g[0] / dup[id(g[2])] for g in got if g[2]) * (0.9 if d == "左" else 1) / (1 + (statistics.median(gap) if gap else 0) / 150)  # 番号は、付いている図の近くに有る
         order = sorted("下上右左内", key=lambda d: -score[d])
-        first = {i: pick(p["clusters"][i][order[0]], shapes, pattern) for i in free}  # 頁で一番多い向きで決まる図を先に確定させる
+        side = {i: order for i in free}
+        both, seen = [], set()
+        for i in free:  # 写真と文字の左右が段毎に入れ替わる頁：図毎に、右か左の良い方
+            v, d, r = max(((g[0], d, g[2]) for d in "右左" for g in [pick(p["clusters"][i][d], shapes, pattern)]), key=lambda q: q[0])
+            if r is not None and id(r) not in seen:
+                seen.add(id(r))
+                both.append((v, i, d, min(max(0, q["box"][0] - p["figs"][i][0][2], p["figs"][i][0][0] - q["box"][2]) for q in p["clusters"][i][d])))
+        if both and 0.85 * sum(b[0] for b in both) / (1 + statistics.median(b[3] for b in both) / 150) > score[order[0]]:
+            side.update({i: [d] + [q for q in order if q != d] for _, i, d, _ in both})
+        first = {i: pick(p["clusters"][i][side[i][0]], shapes, pattern) for i in free}  # 頁で一番多い向きで決まる図を先に確定させる
         used = {id(r): i for i, (v, _, r) in first.items() if r is not None and v >= 0.12}
         for row in p["orphan"]:
             _, t, r = pick(row["型番"], shapes, pattern)
@@ -679,18 +746,23 @@ def assign(pages, pattern=None):
                     t, r = row["型番"][0]["text"], row["型番"][0]
                 it.update(id=t, side="表", score=r["score"] if r else 0, detail={k: " ".join(q["text"] for q in v) for k, v in row.items() if k != "型番"}, text=[q["text"] for v in row.values() for q in v])
             else:
-                for d in order:
+                for d in side[i]:
                     rows = [r for r in p["clusters"][i][d] if used.get(id(r), i) == i]
                     s, t, r = pick(rows, shapes, pattern)
                     if t and s >= 0.12:
                         break
                 else:
-                    d, rows, t, r = order[0], [], "", None
+                    d, rows, t, r = side[i][0], [], "", None
                 det, rest = details(rows)
                 det.pop("型番", None)
-                name = [q["text"] for q in rest if q is not r and q["text"] != (r["text"] if r else None)]
-                if r is not None and any(q["text"] == r["text"] for q in rest):  # 型番と同じ行に書かれた名前
-                    s = re.sub(r"^(?:型番|品番|部品番号|Part No\.?|Model No\.?|No\.?)\s*[:：]?\s*", "", r["text"].replace(t, " ", 1), flags=re.I).strip(" :：/|・-[]()【】")
+                same = next((q["text"] for q in rest if r is not None and q["box"] == r["box"]), None)
+                name = [q["text"] for q in rest if r is None or q["box"] != r["box"]]
+                if same:  # 型番と同じ行に書かれた名前
+                    s = re.sub(r"^(?:型番|品番|部品番号|Part No\.?|Model No\.?|No\.?)\s*[:：]?\s*", "", same.replace(t, " ", 1), flags=re.I).strip(" :：/|・-[]()【】")
+                    m = re.search(r"(?<!\d)1/\d{2,4}(?!\d)", s)
+                    if m:
+                        det.setdefault("縮尺", m[0])
+                        s = s.replace(m[0], " ").strip(" /|・")
                     name = ([s] if len(s) > 1 else []) + name
                 if name and "名称" not in det:
                     det["名称"] = name.pop(0)
@@ -700,6 +772,12 @@ def assign(pages, pattern=None):
                     used.update({id(q): i for q in rows})
                 it.update(id=t, side=d, line=r["box"] if r else None, score=r["score"] if r else 0, detail=det, text=[q["text"] for q in rows])
             items.append(it)
+        mine = [it for it in items if it["page"] == n]  # 型番の無い図と、使われていない型番の両方が有る頁は、組み合わせがずれている疑い
+        have = {it["id"] for it in mine}
+        left = {t for r in p["lines"] for t, w in tokens(r) if w >= 1 and shapes.get(shape(t), 0) > 0.5} - have
+        if left and any(not it["id"] for it in mine) and len(left) >= 0.15 * len(mine):
+            for it in mine:
+                it["odd"] = True
     form = Counter(exact(it["id"]) for it in items if it["id"])
     count = Counter(it["id"] for it in items if it["id"])
     size = defaultdict(Counter)
@@ -723,6 +801,8 @@ def assign(pages, pattern=None):
         n = size[shape(it["id"])].most_common(1)
         if it["id"] and n and n[0][1] >= 4 and n[0][1] >= 0.8 * sum(size[shape(it["id"])].values()) and len(it["id"]) != n[0][0]:
             why.append("桁数が他と違う")
+        if it.get("odd") and it["id"] and it["side"] != "表":
+            why.append("図との組み合わせが怪しい")
         if it["box"] is None:
             why.append("図が見付からない")
         if it["id"] and it["score"] < 0.85:

@@ -1,4 +1,4 @@
-"""正解付きの試験用 PDF を作る。 python make.py <素材> <出力> [--seed 1] [--pages 3] [--set dev|new] [--only 種類,…]
+"""正解付きの試験用 PDF を作る。 python make.py <素材> <出力> [--seed 1] [--pages 3] [--set dev|new|new2] [--only 種類,…]
 素材（公開しない）： products.json・parts.json（id, name, series …）と img/、fonts/（NotoSansJP 等の ttf）
 出力： <種類>_<状態>.pdf と <種類>.json（正解。頁、型番、詳細、位置）。状態は digital・cmap（文字化け）・scan（普通のスキャン）・rough（粗いスキャン）"""
 import argparse
@@ -419,5 +419,5 @@ if __name__ == "__main__":
     if a.set == "dev":
         build(DEV, a)
     else:
-        from unseen import NEW
-        build(NEW, a)
+        import unseen
+        build({"new": unseen.NEW, "new2": unseen.NEW2}[a.set], a)

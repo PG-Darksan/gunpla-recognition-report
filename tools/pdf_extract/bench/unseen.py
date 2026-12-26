@@ -1,4 +1,6 @@
-"""調整中に一度も本体（extract.py）へ通していない並べ方。結果を見て本体を直さない事"""
+"""調整に使わずに、最初の1回を測る為の並べ方
+  NEW   1回目の初見。測った後、見付かった弱点を直すのに使った（以後は調整用）
+  NEW2  2回目の初見。本体を固めてから1回だけ測る。結果を見て本体を直さない事"""
 from reportlab.lib.colors import Color
 
 from make import A4, Page, Stock, head
@@ -85,4 +87,68 @@ def poster(p: Page, st: Stock):
         y += h
 
 
+def cells(p: Page, st: Stock):
+    """枠で区切った升目。左上に番号、中央に写真、下に項目が2行"""
+    head(p, st, "取扱商品")
+    for i in range(6):
+        g = st.product()
+        x, y = 45 + (i % 2) * 254, 76 + (i // 2) * 232
+        p.rect(x, y, 251, 228, None, "#666666", 0.8)
+        p.text(x + 8, y + 7, g["code"], 11, True)
+        b = p.pic(g["img"][0], x + 45, y + 26, 160, 158)
+        p.text(x + 8, y + 192, g["name"][:22], 9)
+        p.text(x + 8, y + 208, f"定価 {g['price']}円　重量 {g['weight']}g", 8.5)
+        p.add(b, g["code"], {"名称": g["name"][:22]}, g["key"])
+
+
+def index(p: Page, st: Stock):
+    """小さな写真の横に2行だけの、詰まった索引。3列"""
+    head(p, st, "部品索引")
+    for i in range(36):
+        q = st.piece()
+        x, y = 45 + (i % 3) * 170, 76 + (i // 3) * 57
+        b = p.pic(q["img"], x, y, 50, 48)
+        p.text(x + 56, y + 12, q["code"], 8.5, True)
+        p.text(x + 56, y + 26, q["name"][:12], 7.5)
+        p.add(b, q["code"], {"名称": q["name"][:12]}, q["key"])
+
+
+def sheet(p: Page, st: Stock):
+    """1頁に1製品。上に題、左に写真、下に2列の表（項目｜値｜項目｜値）"""
+    g = st.product()
+    p.rect(0, 0, p.W, 62, "#1f3a5f")
+    p.text(45, 22, "製品仕様書", 16, True, "#ffffff")
+    p.text(45, 84, g["name"], 15, True)
+    b = p.pic(g["img"][0], 45, 116, 505, 360)
+    kv = [("製品番号", g["code"]), ("縮尺", g["scale"]), ("全高", f"{g['height']}mm"), ("重量", f"{g['weight']}g"), ("価格", f"{g['price']}円"), ("材質", "PS / PE / ABS")]
+    for i, (a, v) in enumerate(kv):
+        x, y = 45 + (i % 2) * 252.5, 500 + (i // 2) * 26
+        p.rect(x, y, 84, 26, "#e9edf3", "#555555")
+        p.rect(x + 84, y, 168.5, 26, None, "#555555")
+        p.text(x + 7, y + 8, a, 9.5, True)
+        p.text(x + 91, y + 8, v, 9.5)
+    p.body(45, 600, p.W - 90, 8, 9.5)
+    p.add(b, g["code"], {"縮尺": g["scale"], "寸法": f"{g['height']}mm", "重量": f"{g['weight']}g", "価格": g["price"], "材質": "PS / PE / ABS"}, g["key"])
+
+
+def magazine(p: Page, st: Stock):
+    """雑誌風。大きさの違う写真と、その脇の細い説明文。番号は説明文の終わりの括弧の中"""
+    r = st.r
+    p.text(45, 34, "新作紹介", 20, True)
+    p.line(45, 64, p.W - 45, 64, 1.5)
+    y = 80
+    for k, (h, w) in enumerate(((250, 300), (190, 210), (190, 250))):
+        g = st.product()
+        left = k != 1
+        b = p.pic(g["img"][0], 45 if left else p.W - 45 - w, y, w, h)
+        x = 45 + w + 14 if left else 45
+        tw = p.W - 90 - w - 14
+        p.text(x, y + 6, g["name"][:int(tw / 11)], 11, True)
+        e = p.body(x, y + 28, tw, 4, 8.5, r.randint(0, 50))
+        p.text(x, e + 8, f"（品番 {g['code']}　{g['price']}円）", 8.5)
+        p.add(b, g["code"], {"名称": g["name"][:int(tw / 11)], "価格": g["price"]}, g["key"])
+        y += h + 22
+
+
 NEW = {"card": (cards, A4), "spread": (spread, WIDE), "twin": (twin, A4), "poster": (poster, A4)}
+NEW2 = {"cells": (cells, A4), "index": (index, A4), "sheet": (sheet, A4), "magazine": (magazine, A4)}
