@@ -1,17 +1,19 @@
 /* ローカルNNの微調整検証：DATA.finetune_study を表と図にする（発展検証④と、総合比較の先頭） */
 
-// 総合比較の「全6モデル」の表2つに足す、ローカルNNの1行
+// 総合比較の表2つに足す、ローカルNNの1行
 function ftOverviewRow(table) {
   const r = DATA && DATA.finetune_study && DATA.finetune_study.overview && DATA.finetune_study.overview.row;
   if (!r) return "";
   const heat = (v) => `<span class="heat-cell" style="${heatStyle(v)}">`;
   const before = r.before_label || "再学習前";
-  const none = `<td class="num">—</td>`, untested = `<td class="num">—<div class="price-sub">未検証</div></td>`;
+  const none = `<td class="num">—</td>`;
   const name = `<td><span class="vendor-pill vec">ローカルNN</span> <strong>${esc(r.name)}</strong><div class="price-sub">${esc(r.sub)}</div></td>`;
   const cells = table === "matrix"
-    ? `<td class="num">${heat(r.top1)}${r.top1.toFixed(1)}%</span></td>${none}${none}
-       <td class="num"><strong>${esc(r.auc)}</strong><div class="price-sub">${esc(before)} ${esc(r.auc_before)}</div></td>${untested}${untested}${untested}
-       <td class="num"><strong>¥0</strong><div class="price-sub">自前の計算機</div></td>`
+    ? `<td class="num">${heat(r.top1)}${r.top1.toFixed(1)}%</span><div class="price-sub">${r.tiers.join("/")}</div></td>${none}${none}
+       <td class="num"><strong>${esc(r.auc)}</strong><div class="price-sub">棄却 ${r.unk}/20</div></td>
+       <td class="num">${heat(r.parts)}${r.parts.toFixed(1)}%</span></td>${none}
+       <td class="num"><strong>${esc(r.parts_auc)}</strong><div class="price-sub">棄却 ${r.parts_unk}/20</div></td>
+       <td class="num"><strong>¥0</strong><div class="price-sub">自前の計算機</div><div class="price-sub">${esc(r.sec)}</div></td>`
     : `<td class="num"><strong>${r.top1.toFixed(1)}%</strong><div class="price-sub">${esc(before)} ${r.top1_before.toFixed(1)}%</div></td>
        ${r.tiers.map((v) => `<td class="num">${heat(v)}${v}%</span></td>`).join("")}${none}
        ${r.fix == null ? none : `<td class="num">+${r.fix} / −${r.brk}<div class="price-sub">再学習前と比較</div></td>`}`;
