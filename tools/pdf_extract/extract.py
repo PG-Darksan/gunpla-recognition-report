@@ -128,6 +128,8 @@ def layer_lines(page, H, W=None):
         b = None
         if raw.FPDFText_GetLooseCharBox(tp, i, ctypes.byref(em)) if ch.strip() else False:
             lo = (em.left * K, em.right * K)
+        else:
+            em.top = em.bottom = 0
         if ch.strip() and raw.FPDFText_GetCharBox(tp, i, *(ctypes.byref(v) for v in c)):  # 左、右、下、上
             b = [c[0].value * K, H - c[3].value * K, c[1].value * K, H - c[2].value * K]
         if b is None and i < n and ch in " \u00a0\u3000":
@@ -136,7 +138,9 @@ def layer_lines(page, H, W=None):
         if cur and b:
             h, k = max(cur[3] - cur[1], 1), b[3] - b[1]
             size = max(h, k)
-            if min(cur[3], b[3]) - max(cur[1], b[1]) > 0.45 * min(h, k) and -0.6 * size < min(b[0] - last[2], max(0, lo[0] - end)) < (0.75 if gap else 0.6) * size and (k > 0.55 * h or k < 0.35 * h or h < 0.4 * k or min(cur[3], b[3]) - max(cur[1], b[1]) > 0.8 * k):
+            top, low = H - em.top * K, H - em.bottom * K  # 字の升。「,」「_」等の小さい記号は、升の高さで同じ行かを見る
+            mark = ch in ",._、。，．-'’\"/" and k < 0.6 * h and min(cur[3], low) - max(cur[1], top) > 0.8 * h and low - top < 2.2 * h
+            if (mark or min(cur[3], b[3]) - max(cur[1], b[1]) > 0.45 * min(h, k)) and -0.6 * size < min(b[0] - last[2], max(0, lo[0] - end)) < (0.75 if gap else 0.6) * size and (mark or k > 0.55 * h or k < 0.35 * h or h < 0.4 * k or min(cur[3], b[3]) - max(cur[1], b[1]) > 0.8 * k):
                 text += (" " if gap else "") + ch
                 cur, last, gap, end = union([cur, b]), b, False, lo[1]
                 continue
@@ -241,7 +245,7 @@ def embedded(page, W, H, im=None):
             if c:
                 q = [max(b[0], c[0] * K), max(b[1], H - c[3] * K), min(b[2], c[2] * K), min(b[3], H - c[1] * K)]
                 b = q if q[2] - q[0] > 4 and q[3] - q[1] > 4 else b
-            t = trim(im, b)
+            t = trim(im, b) if area(b) < 0.6 * W * H else b  # 頁全体の画像（スキャンの1枚絵、背景）は、そのままの枠で見分ける
             if t is None:
                 continue
             b = t
@@ -794,17 +798,18 @@ def pick(rows, shapes, pattern):
     return best
 
 
-def better(n, p, old, cand):
+def better(n, p, old, cand, pattern=None):
     """1頁の組み合わせを、塊毎の対応付け（catalog.py）と比べる。図毎に違う型番がほぼ揃っていれば今迄の答え、揃っていなければ塊毎の答えを採る"""
     if len(p["figs"]) < 2 or not cand:
         return old
-    use = cand + (catalog.capitals(p) if len({c["t"] for c in cand if c["w"] > 0.5}) < 0.3 * len(p["figs"]) else [])
+    use = cand + (catalog.capitals(p) if not pattern and len({c["t"] for c in cand if c["w"] > 0.5}) < 0.3 * len(p["figs"]) else [])
     new, good = catalog.relink(p, use), {c["t"] for c in use if c["w"] >= 0.5}
-    got = {it["id"] for it in old if it["box"]} & good  # 今迄の方法で、違う型番が付いた図の数
+    sure = {catalog.kind(c["t"]) for c in use if c["w"] >= 0.4}  # 型番らしい書き方
+    got = {it["id"] for it in old if it["box"] and it["id"] and catalog.kind(it["id"]) in sure and not catalog.MEASURE.match(it["id"])}  # 今迄の方法で、違う型番が付いた図の数
     alt = {t for q in new for t in (q[1], *q[2])} & good
     if len(got) >= 0.85 * len(new) or len(alt) < 0.8 * len(got) or not alt:
         return old
-    out = []
+    same, out = {(it["fig"], it["id"]): it for it in old if it["box"] and it["id"]}, []
     for i, t, more, d, c, text, why in new:
         det, rest = details(text)
         det.pop("型番", None)
@@ -813,6 +818,9 @@ def better(n, p, old, cand):
             det["名称"] = name.pop(0)
         if name:
             det["説明"] = " ".join(name)
+        was = same.get((i, t))  # 型番が今迄の答えと同じ図は、今迄の詳細を使う
+        if was and not more and was["detail"]:
+            det, text = dict(was["detail"]), [dict(text=v) for v in was["text"]]
         if more:
             det["他の型番"] = "、".join(more)
         f = p["figs"][i]
@@ -822,7 +830,7 @@ def better(n, p, old, cand):
 
 def assign(pages, pattern=None):
     """頁毎に「文字は図のどちら側か」を決め、型番・名前・詳細を図に付ける"""
-    cand = catalog.collect(pages)
+    cand = catalog.collect(pages, pattern)
     shapes = decide_shapes(pages, pattern)
     top = max(shapes.values(), default=0)
     shapes = {s: v / top for s, v in shapes.items() if v > 0.2 * top}
@@ -895,8 +903,7 @@ def assign(pages, pattern=None):
         if left and any(not it["id"] for it in mine) and len(left) >= 0.15 * len(mine):
             for it in mine:
                 it["odd"] = True
-    if not pattern:
-        items = [it for n, p in enumerate(pages) for it in better(n, p, [it for it in items if it["page"] == n], cand[n])]
+    items = [it for n, p in enumerate(pages) for it in better(n, p, [it for it in items if it["page"] == n], cand[n], pattern)]
     form = Counter(exact(it["id"]) for it in items if it["id"])
     count = Counter(it["id"] for it in items if it["id"])
     size = defaultdict(Counter)
@@ -996,6 +1003,8 @@ def run(path, out, eng, pattern=None, ocr="auto", pages=None):
     sel = [i for i in range(len(pdf)) if pages is None or i + 1 in pages]
     docs = [pdf[i] for i in sel]
     info = [analyze(p, eng, ocr) for p in docs]
+    if pattern:  # 長い番号の一部だけに合うのを防ぐ
+        pattern = rf"(?<![A-Za-z0-9-])(?:{pattern})(?![A-Za-z0-9-])"
     items = assign(info, pattern)
     if reread(info, items, eng):
         items = assign(info, pattern)

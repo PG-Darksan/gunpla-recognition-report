@@ -139,8 +139,21 @@ def labelled(lines):
     return out
 
 
-def collect(pages):
+def given(p, pattern):
+    """使う人が型番の書き方を指定した時の候補。書き方に合う語だけを、同じ重みで使う"""
+    out = []
+    for i, r in enumerate(p["lines"]):
+        b, n = r["box"], max(1, len(r["text"]))
+        for m in re.finditer(pattern, r["text"]):
+            if m[0]:
+                out.append(dict(t=m[0], b=[b[0] + (b[2] - b[0]) * m.start() / n, b[1], b[0] + (b[2] - b[0]) * m.end() / n, b[3]], i=i, whole=len(m[0]) > 0.8 * n, head=i, inside=False, k=kind(m[0]), w=1.0))
+    return out
+
+
+def collect(pages, pattern=None):
     """全頁の型番の候補。頁毎の [dict(t 番号, b 枠, w 重み, head 見出しの番号)]"""
+    if pattern:
+        return [given(p, pattern) for p in pages]
     raw, tally, lab = [], defaultdict(Counter), Counter()
     for p in pages:
         L, mark, c, bad = p["lines"], labelled(p["lines"]), [], minor(p)
