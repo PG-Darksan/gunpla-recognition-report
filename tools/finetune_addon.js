@@ -1,5 +1,13 @@
 /* ローカルNNの微調整検証：DATA.finetune_study を表と図にする（発展検証④と、総合比較の先頭） */
 
+// 部品の欄：上が候補5件から、下が80部品全部から選んだ時の正解率
+function ftPartsCell(r) {
+  return r.parts == null ? `<td class="num">—</td>` : `<td class="num"><span class="heat-cell" style="${heatStyle(r.parts)}">${r.parts.toFixed(1)}%</span>${r.parts_sub ? `<div class="price-sub">${esc(r.parts_sub)}</div>` : ""}${r.parts_all == null ? "" : `<div class="price-sub">全80部品: ${r.parts_all.toFixed(1)}%</div>`}</td>`;
+}
+function ftPartsAuc(r) {
+  return r.parts_auc == null ? `<td class="num">—</td>` : `<td class="num"><strong>${esc(r.parts_auc)}</strong><div class="price-sub">棄却 ${r.parts_unk}/20</div></td>`;
+}
+
 // 総合比較の表2つに足す行：ローカルNNと、同じ条件で解かせた生成AI（overview.fair。無ければ出さない）
 function ftOverviewRow(table) {
   const r = DATA && DATA.finetune_study && DATA.finetune_study.overview && DATA.finetune_study.overview.row;
@@ -11,8 +19,7 @@ function ftOverviewRow(table) {
   const cells = table === "matrix"
     ? `<td class="num">${heat(r.top1)}${r.top1.toFixed(1)}%</span><div class="price-sub">${r.tiers.join("/")}</div></td>
        <td class="num"><strong>${esc(r.auc)}</strong><div class="price-sub">棄却 ${r.unk}/20</div></td>
-       <td class="num">${heat(r.parts)}${r.parts.toFixed(1)}%</span></td>
-       <td class="num"><strong>${esc(r.parts_auc)}</strong><div class="price-sub">棄却 ${r.parts_unk}/20</div></td>
+       ${ftPartsCell(r)}${ftPartsAuc(r)}
        <td class="num"><strong>¥0</strong><div class="price-sub">自前の計算機</div><div class="price-sub">${esc(r.sec)}</div></td>`
     : `<td class="num"><strong>${r.top1.toFixed(1)}%</strong><div class="price-sub">${esc(before)} ${r.top1_before.toFixed(1)}%</div></td>
        ${r.tiers.map((v) => `<td class="num">${heat(v)}${v}%</span></td>`).join("")}${none}
@@ -20,7 +27,7 @@ function ftOverviewRow(table) {
   return `<tr class="highlight-row">${name}${cells}</tr>${ftFairRow(table, DATA.finetune_study.overview.fair)}`;
 }
 
-// ローカルNNと同じ条件（カタログ全部から、写真だけで選ぶ）で解かせた生成AIの1行
+// ローカルNNと同じ条件（写真だけで選ぶ。型番はカタログ全部から、部品は同じ候補5件から）で解かせた生成AIの1行
 function ftFairRow(table, r) {
   if (!r) return "";
   const heat = (v) => `<span class="heat-cell" style="${heatStyle(v)}">`;
@@ -28,7 +35,7 @@ function ftFairRow(table, r) {
   const name = `<td>${vendorPill(r.vendor)} <strong>${esc(r.name)}</strong><div class="price-sub">${esc(r.sub)}</div></td>`;
   const cells = table === "matrix"
     ? `<td class="num">${heat(r.top1)}${r.top1.toFixed(1)}%</span><div class="price-sub">${r.tiers.join("/")}</div></td>
-       <td class="num"><strong>${esc(r.auc)}</strong><div class="price-sub">棄却 ${r.unk}/20</div></td>${none}${none}
+       <td class="num"><strong>${esc(r.auc)}</strong><div class="price-sub">棄却 ${r.unk}/20</div></td>${ftPartsCell(r)}${ftPartsAuc(r)}
        <td class="num"><strong>${esc(r.cost)} / —</strong><div class="price-sub">${esc(r.sec)}</div></td>`
     : `<td class="num"><strong>${r.top1.toFixed(1)}%</strong></td>${r.tiers.map((v) => `<td class="num">${heat(v)}${v}%</span></td>`).join("")}${none}${none}`;
   return `<tr class="highlight-row">${name}${cells}</tr>`;
