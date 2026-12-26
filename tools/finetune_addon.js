@@ -22,9 +22,8 @@ function ftOverviewRow(table) {
 
 function renderFinetuneOverview(S) {
   const O = S.overview;
-  ["ov-ft-lead", "ov-ft-card", "ov-ft-figure"].forEach((id) => { if ($(id)) $(id).hidden = !O; });
+  ["ov-ft-card", "ov-ft-figure"].forEach((id) => { if ($(id)) $(id).hidden = !O; });
   if (!O || !$("ov-ft-card")) return;
-  setHtml("ov-ft-lead", O.lead_html);
   const c = O.card;
   setHtml("ov-ft-card", `<div class="rec-card-kicker">${esc(c.kicker)}</div>
     <h4>${esc(c.name)} <span class="model-id-code">${esc(c.models)}</span></h4>
