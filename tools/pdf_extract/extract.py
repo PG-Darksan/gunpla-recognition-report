@@ -468,6 +468,9 @@ def table_rows(figs, lines, hv, lay, W, H):
             lo, hi = span or (min([hd[0]["box"][0] - 60, *([reg[0]] if regions else []), *(figs[i][0][0] - 12 for i in g)]), max([hd[-1]["box"][2] + 90, *([reg[2]] if regions and len(cols) == 1 else [])]))
             rules, cv = grid(hv, reg)
             ctr = [((r["box"][0] + r["box"][2]) / 2, key_of(r["text"])) for r in hd]
+            no = [i for i, r in enumerate(hd) if re.fullmatch(r"(?:No|№|#)\.?", r["text"].strip(), re.I)]
+            if no and sum(k == "型番" for _, k in ctr) > len(no):  # 「品番」等の列が別に有れば、「No.」は行の通し番号
+                ctr = [(x, "通し番号" if i in no else k) for i, (x, k) in enumerate(ctr)]
 
             def column(r):
                 c = (r["box"][0] + r["box"][2]) / 2
@@ -478,7 +481,11 @@ def table_rows(figs, lines, hv, lay, W, H):
             bottom = min(reg[3], figs[g[-1]][0][3] + (figs[g[-1]][0][3] - figs[g[-1]][0][1]))
             body = [(r, column(r)) for r in lines if hd[0]["box"][3] < (r["box"][1] + r["box"][3]) / 2 < bottom and lo <= (r["box"][0] + r["box"][2]) / 2 <= hi
                     and not any(inter(r["box"], figs[i][0]) > 0.5 * area(r["box"]) for i in g)]
-            if not any(k == "型番" for _, k in ctr):  # 見出しから型番の列が分からない時は、中身で決める
+            num = [int(r["text"]) for r, k in sorted(body, key=lambda q: q[0]["box"][1]) if k == "型番" and re.fullmatch(r"\d{1,3}", r["text"])]
+            serial = len(num) >= max(3, 0.8 * len(g)) and all(b - a == 1 for a, b in zip(num, num[1:]))  # 「No.」の列しか無くても、値が1つずつ増えるなら通し番号
+            if serial:
+                body = [(r, "通し番号" if k == "型番" else k) for r, k in body]
+            if serial or not any(k == "型番" for _, k in ctr):  # 見出しから型番の列が分からない時は、中身で決める
                 code = [r for r, k in body if any(w >= 1 and re.search(r"[A-Za-z].*\d|\d.*[A-Za-z]|\d{4}", t) for t, w in tokens(r))]
                 if len(code) >= 0.6 * len(g) and len({r["text"] for r in code}) > 0.8 * len(code):
                     x = statistics.median(r["box"][0] for r in code)
@@ -498,7 +505,7 @@ def table_rows(figs, lines, hv, lay, W, H):
             for a, b in zip(edge, edge[1:]):
                 d = defaultdict(list)
                 for r, k in body:
-                    if a < mid(r["box"]) < b and k != "図":
+                    if a < mid(r["box"]) < b and k not in ("図", "通し番号"):
                         d[k].append(r)
                 own = [i for i in g if a < mid(figs[i][0]) < b]
                 if own:
