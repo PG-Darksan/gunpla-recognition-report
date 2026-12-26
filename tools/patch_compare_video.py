@@ -20,16 +20,17 @@ S, E = "<!-- COMPARE:START -->", "<!-- COMPARE:END -->"
 CARD = f"""    {S}
     <div class="figure-card" id="ft-compare-video">
       <div class="figure-head">
-        <h3 class="figure-title">動画：5つのモデルの組み合わせ方と、Claude Opus 5.6 に解かせた条件（{{length}}）</h3>
-        <span class="figure-caption">上の図の「公開モデル5つの組」と「Claude Opus 5.6」を、どう解かせたか</span>
+        <h3 class="figure-title">動画：5つのモデルの組み合わせ方と、Claude Opus 5.6 の以前の条件（{{length}}）</h3>
+        <span class="figure-caption">上の図の「公開モデル5つの組」と、下の段の「Claude Opus 5.6」を、どう解かせたか</span>
       </div>
+      <div class="callout" style="margin:0 0 12px;font-size:0.8rem;"><strong>この動画の5〜8章は、測り直す前の内容です。</strong>動画の Opus 5.6 は、画像検索が絞った3〜10件から、製品名も見て選んでいます。その後、公開モデルと同じ条件（100製品全部から、写真だけで選ぶ）で測り直しました。今の結果は、上の図の上の段を見て下さい。</div>
       <div data-video="{VIDEO_ID}"></div>
       <p class="story-credit">動画の音声: VOICEVOX:九州そら。写真: dalong.net</p>
     </div>
     {E}
 """
-BUTTON = f'{S}<div class="story-btns" style="margin:0 0 12px;"><span data-open-deck="{VIDEO_ID}-video" data-label="▶ この2つの条件を動画で見る（{{length}}）"></span></div>{E}'
-QUICK = f'{S}<span data-open-deck="{VIDEO_ID}-video" data-label="▶ 5モデルの組とOpusの条件 ({{short}})"></span>{E}'
+BUTTON = f'{S}<div class="story-btns" style="margin:0 0 12px;"><span data-open-deck="{VIDEO_ID}-video" data-label="▶ 組み合わせ方と、Opus の以前の条件を動画で見る（{{length}}）"></span></div>{E}'
+QUICK = f'{S}<span data-open-deck="{VIDEO_ID}-video" data-label="▶ 5モデルの組とOpusの以前の条件 ({{short}})"></span>{E}'
 
 
 def after(body: str, pattern: str, add: str, where: str) -> str:
