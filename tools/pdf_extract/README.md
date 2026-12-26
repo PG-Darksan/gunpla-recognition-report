@@ -24,16 +24,19 @@ python tools/pdf_extract/extract.py カタログ.pdf -o out      # out/カタロ
 ```
 
 `items.csv` は1行が図1つです。**`要確認` が空でない行は、人が見て下さい。** 型番が無い、他と桁数が違う、同じ型番が複数有る、文字の確からしさが低い等の理由が入ります。
-型番の形が決まっている時は `--id-pattern 'HG-\d{4}'` の様に渡すと確実です。
+型番の形を取り違える時は `--id-pattern 'HG-\d{4}'` の様に指定出来ます。図と型番の組み合わせの誤りは、これでは直りません（印の付かない誤りが増える事も有ります）。
+表の升の文字が繋がって出る PDF は、`--ocr always` で文字認識に切り替えて下さい。
 
 取り出した画像を、検証済みのモデルに渡します（`$FT_WORK` は `tools/finetune/README.md` の作業フォルダ）。
 
 ```bash
 cd $FT_WORK; F=/path/to/tools
 python $F/pdf_extract/to_model.py product cat out/*/items.json --query 写真/   # 棚と質問を作る
-python $F/finetune/open/match.py cat dino=dinov2_b14                          # 照合。学習済みの重みは dinov2_b14:重み.pt
-python $F/pdf_extract/to_model.py rank cat match/cat_dino.npy                 # cat_answer.csv（写真毎の型番・詳細・上位5件）
+python $F/finetune/open/match.py cat dino=dinov2_b14 sig=siglip2_b16          # 照合。学習済みの重みは dinov2_b14:重み.pt
+python $F/pdf_extract/to_model.py rank cat match/cat_dino.npy match/cat_sig.npy   # cat_answer.csv（写真毎の型番・詳細・上位5件）
 ```
+
+写真の中の製品の位置は、`open/locate.py` の学習済みの `det_head.pt` が有ればそれで、無ければ公開の切り抜きモデル（`dl_seg/u2netp.onnx`）で決めます。どちらも無いと写真全体を照合するので、背景の有る写真では大きく外れます。
 
 部品は `product` を `part` に、照合を `parts/pfeat.py cat dinov2_b14`、点のファイルを `pm/cat_dinov2_b14.npz` に替えます。
 
@@ -59,5 +62,7 @@ python bench/shelf.py make <素材> e2e                             # 検証済�
 ## 取れない物
 
 - ランナー表（枠に繋がった部品の横に丸数字だけが有る図）。部品1つずつの切り抜きも、「A」＋「④」の様な型番の組み立ても、していません
+- 雑誌風の頁（型番が文章の終わりに有る）。隣の記事の型番が付く事が有ります
+- 写真を挟んで型番の反対側に有る名前
 - 1つの型番に写真が何枚も有る頁。「同じ型番が複数」と出るか、型番無しになります。向き毎に別の PDF にすれば使えます
 - 縦書きと手書きは、試していません

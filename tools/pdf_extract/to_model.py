@@ -51,6 +51,35 @@ def shelf(files, use_all):
     return list(d.values())
 
 
+def locate(Q, n=24):
+    """写真の中の製品の位置。学習済みの locate.py が使えない時の代わりに、公開の切り抜きモデル（U²-Net-P）で決める。それも無ければ写真全体"""
+    whole = np.tile(np.float32([0, 0, 1, 1]), (len(Q), 1)), np.ones((len(Q), n, n), np.float32), "写真全体を照合に使います"
+    if not Path("dl_seg/u2netp.onnx").exists():
+        return whole
+    import cv2
+    import onnxruntime as ort
+    net = ort.InferenceSession("dl_seg/u2netp.onnx", providers=["CPUExecutionProvider"])
+    box, where = [], []
+    for a in Q:
+        x = cv2.resize(a, (320, 320), interpolation=cv2.INTER_AREA).astype(np.float32)
+        x = (x / max(1, x.max()) - (0.485, 0.456, 0.406)) / (0.229, 0.224, 0.225)
+        y = net.run(None, {net.get_inputs()[0].name: x.transpose(2, 0, 1)[None].astype(np.float32)})[0][0, 0]
+        y = (y - y.min()) / (np.ptp(y) + 1e-6)
+        k, lb, st, _ = cv2.connectedComponentsWithStats((y > 0.5).astype(np.uint8))
+        big = [i for i in range(1, k) if st[i][4] > 0.25 * max(st[1:, 4])]
+        if not big:
+            box.append((0, 0, 1, 1))
+            where.append(np.ones((n, n)))
+            continue
+        x0, y0 = (min(st[i][j] for i in big) / 320 for j in (0, 1))
+        x1, y1 = (max(st[i][j] + st[i][j + 2] for i in big) / 320 for j in (0, 1))
+        s = min(1, max(0.2, max(x1 - x0, y1 - y0) * 1.1))  # 少し余白を付けた正方形
+        l, t = (min(max(0, c - s / 2), 1 - s) for c in ((x0 + x1) / 2, (y0 + y1) / 2))
+        box.append((l, t, l + s, t + s))
+        where.append(cv2.resize(y * np.isin(lb, big), (n, n), interpolation=cv2.INTER_AREA))
+    return np.float32(box), np.float32(where), "公開の切り抜きモデル（U²-Net-P）で製品の位置を決めました"
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("mode", choices=("product", "part", "rank"))
@@ -89,9 +118,10 @@ def main():
         Q = np.stack([square(p, 288, 288) for p in qs])
         np.savez(a.name + ".npz", C=C, Q=Q)
         if not Path("det_head.pt").exists():  # 位置を探す部品（locate.py）が無い時は、写真全体を使う
-            np.save(a.name + "_box.npy", np.tile(np.float32([0, 0, 1, 1]), (len(Q), 1)))
-            np.save(a.name + "_map.npy", np.ones((len(Q), 24, 24), np.float32))
-            print("det_head.pt が無いので、写真全体を照合に使います。有れば先に open/locate.py を実行して下さい。")
+            box, where, how = locate(Q)
+            np.save(a.name + "_box.npy", box)
+            np.save(a.name + "_map.npy", where)
+            print(f"det_head.pt が無いので、{how}。有れば先に open/locate.py を実行して下さい。")
     else:
         C = np.stack([square(k["画像"][0], 260, 256, (245, 244, 240)) for k in K])
         Q = np.stack([square(p, 260, 260) for p in qs])

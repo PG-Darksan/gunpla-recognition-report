@@ -491,7 +491,7 @@ def table_rows(figs, lines, hv, lay, W, H):
                     x = statistics.median(r["box"][0] for r in code)
                     body = [(r, "型番" if r in code and abs(r["box"][0] - x) < 25 else k) for r, k in body]
             if not any(k == "個数" for _, k in ctr):  # 個数の見出しだけが読めず、隣の列に数字が混ざった時
-                for name in {k for _, k in body} - {"型番", "図", "個数", "価格", "寸法", "重量", "縮尺"}:
+                for name in sorted({k for _, k in body} - {"型番", "図", "個数", "価格", "寸法", "重量", "縮尺"}):
                     num, oth = ([r for r, k in body if k == name and bool(re.fullmatch(r"\d{1,4}", r["text"])) == v] for v in (True, False))
                     if len(num) >= 0.6 * len(g) and len(oth) >= 0.6 * len(g) and abs(statistics.median(r["box"][0] for r in num) - statistics.median(r["box"][0] for r in oth)) > 40:
                         body = [(r, "個数" if r in num else k) for r, k in body]
@@ -716,7 +716,7 @@ def assign(pages, pattern=None):
     shapes = decide_shapes(pages, pattern)
     top = max(shapes.values(), default=0)
     shapes = {s: v / top for s, v in shapes.items() if v > 0.2 * top}
-    form = Counter(exact(t) for t in {t for p in pages for r in p["lines"] for t, w in tokens(r) if shapes.get(shape(t), 0) > 0.5})  # 同じ形（MSM-07 と HG-0012）なら、文書の中で一番多い書き方を選ぶ
+    form = Counter(exact(t) for t in sorted({t for p in pages for r in p["lines"] for t, w in tokens(r) if shapes.get(shape(t), 0) > 0.5}))  # 並べてから数える（同数の時に、実行の度に答えが変わらない様に）。 同じ形（MSM-07 と HG-0012）なら、文書の中で一番多い書き方を選ぶ
     if form:
         shapes["書き方"] = form.most_common(1)[0][0]
     items = []
