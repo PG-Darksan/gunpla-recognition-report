@@ -149,6 +149,13 @@ async function mount(index, password) {
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   }
 
+  // 動画を、復号した普通の mp4 として端末に保存する。再生で読んだ分は取り直さない
+  async function saveVideo(video, onProgress = () => {}) {
+    const v = videos[video.file], mb = (n) => (n / 1048576).toFixed(1);
+    const u8 = await GPMedia.range(v, ctr, 0, v.size, (n, all) => onProgress(`読み込み中 ${mb(n)} / ${mb(all)} MB`));
+    saveAs(new Blob([u8], { type: "video/mp4" }), `${video.title.replace(/[\\/:*?"<>|\s]+/g, "_")}.mp4`);
+  }
+
   function lock() {
     tab.set(TAB, null);
     device.set(SAVED, null);
@@ -162,7 +169,7 @@ async function mount(index, password) {
   document.body.innerHTML = '<div id="report-root"><p style="padding:20vh 20px;text-align:center;font:600 15px/1.7 \'IBM Plex Sans\',\'Noto Sans JP\',sans-serif;color:#374151;">レポートを読み込んでいます…</p></div>';
   const rootEl = $("report-root");
   const { setupViewer } = await import(`./viewer.js${VERSION}`);
-  const viewer = setupViewer({ password, videos: front.data.videos, videoUrl, src, loadImage, fetchDecrypted });
+  const viewer = setupViewer({ password, videos: front.data.videos, videoUrl, saveVideo, videoSize: (file) => videos[file].size, src, loadImage, fetchDecrypted });
   watch(document.body);
 
   const res = await fetch(report.url);

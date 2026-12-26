@@ -48,8 +48,8 @@ PANE = f"""<!-- {S} -->
     <div class="kpi-strip" id="ft-kpis"></div>
     <div class="figure-card" id="ft-legacy">
       <div class="figure-head">
-        <h3 class="figure-title">同じ100問での比較：再学習した画像検索と Gemini 等の生成AI</h3>
-        <span class="figure-caption">型番を1位で当てた率。生成AIが見たのと同じ写真で採点</span>
+        <h3 class="figure-title">同じ100問での比較：公開モデルの組と生成AI</h3>
+        <span class="figure-caption">型番を1位で当てた率。上の段は、選ぶ範囲（100製品全部）と手がかり（写真だけ）を揃えた比較。下の段は条件が違うので、上の段とは比べられない</span>
       </div>
       {LEGEND.format('<span><i class="after"></i>画像検索・再学習後</span><span><i class="before"></i>画像検索・再学習前</span><span><i class="ai"></i>生成AI</span><span><i class="ci"></i>95%区間</span>')}
       <div class="ft-plot" id="ft-legacy-plot"></div>
@@ -222,8 +222,8 @@ PANE = f"""<!-- {S} -->
 """
 
 # ---- 先頭の「総合比較」に出す分
-HERO = f"""    <!-- {S} --><p class="hero-lead" id="ov-ft-lead"></p><!-- {E} -->
-"""
+# 題名の下の説明文は置かない。古い本文に残っていれば外す
+HERO_LEAD = re.compile(r' *<p class="hero-lead">(?:(?!</p>).)*で算出しました。\s*</p>\n', re.S)
 CARD = f"""    <!-- {S} --><article class="rec-card ov-ft-card" id="ov-ft-card"></article><!-- {E} -->
 """
 FIGURE = f"""    <!-- {S} -->
@@ -260,6 +260,7 @@ BODY_SWAPS = [
     ("① 全10モデル比較・推奨構成", "① 全10モデル比較・ローカルNN・推奨構成"),
     ("全10モデル横断ベンチマーク一覧（", "全10モデル＋ローカルNN 横断ベンチマーク一覧（"),
     ("（各25問・全10モデル）</h3>", "（各25問・全10モデル＋ローカルNN）</h3>"),
+    ("他の生成AIは 12/06 に、同じ問題で計測</span>", "他の生成AIは 12/06 に、同じ問題で計測。Opus 5.6 は2行とも推論の強さ「高」（通常の行は 12/26 に取り直し。費用と秒数は 12/23 の値）。12/06 の生成AIは「中」、Sonnet 5.6・Fable 5.2・Haiku 5.5 は強さの記録なし。成績は条件が2通り有る：ローカルNN と「同じ条件」の行は写真だけで選び、型番は100製品全部から、部品は候補5件から（小さい字は80部品全部から）。他の生成AIの行は、型番は画像検索が絞った3〜10件、部品は同じ候補5件から、製品名や部品名も見て選ぶので、そのまま比べられない</span>"),
 ]
 COUNT = " ＋ 12/25 ローカルNN {}種の微調整"  # 種類の数は、結果に入っているモデルの数から書く
 JS_SWAPS = [
@@ -310,9 +311,9 @@ def patch(report: dict, study: dict, video: dict | None = None) -> dict:
         sys.exit("先頭の頁の、スライドのボタンが見付かりません。何も変更していません。")
     body = body[: story.end()] + DECK_QUICK + body[story.end():]
 
-    lead_end = "で算出しました。\n    </p>\n"
     tiers, difficulty = '    <div class="rec-grid" id="ov-rec-grid"></div>', "    <!-- Gundam T1 / T2 / T3 / T4 Difficulty Breakdown"
-    body = once(body, lead_end, lead_end + HERO, "先頭の説明文")
+    body = HERO_LEAD.sub("", body)
+    study.get("overview", {}).pop("lead_html", None)
     body = once(body, tiers, CARD + tiers, "推奨構成の上")
     body = once(body, difficulty, FIGURE + difficulty, "難易度別の表の上")
     for old, new in BODY_SWAPS:
@@ -323,7 +324,7 @@ def patch(report: dict, study: dict, video: dict | None = None) -> dict:
     js = once(js, f'{measured}"', f'{measured}{COUNT.format(len(study["models"]))}"', "実測したモデルの数")
     js = once(js, "    renderAdvancedStudies();", "    renderAdvancedStudies();\n    renderFinetuneStudy();", "描画の呼び出し")
     wrap = lambda name: f"\n/* {S} */\n{(TOOLS / name).read_text(encoding='utf-8')}/* {E} */"
-    report.update(body_html=body, css=css + wrap("finetune_addon.css"), js=js + wrap("finetune_addon.js"))
+    report.update(body_html=body, raw_index_html=HERO_LEAD.sub("", report["raw_index_html"]), css=css + wrap("finetune_addon.css"), js=js + wrap("finetune_addon.js"))
     report["data"]["finetune_study"] = study
     return report
 
