@@ -57,7 +57,7 @@
 | 1 | `1_crawl_pages.py dl_pages urls.txt 5000` → `2_parse_pages.py dl_pages kits_wide.json` | 対象の分類の全製品の頁を集める |
 | 2 | `open/wide_get.py kits_wide.json dl_wide` → `open/wide_prep.py` | 1製品3枚の写真で参照棚を作り、質問と同じ写真を外す |
 | 3 | `open/more_kits.py list xw` →（`xw` の中で）`4_crawl_images.py`・`5_prepare.py` → `open/more_kits.py pack xw` | 学習に足す製品を集める。`train.py` の `"extra":"extra.npz"` で渡す |
-| 4 | `open/match.py wide <モデル…>` | 練習問題480問と本番120問を、参照棚と照合する |
+| 4 | `open/wide_match.py <名前=モデル:重み…>` | 練習問題480問と本番120問を、カタログと参照棚の両方と照合する。隠れた所や背景の小片に引きずられないまとめ方も、同時に計算する |
 | 5 | `open/wide_judge.py <モデル…>`（本番を解く時は末尾に `score`） | 断る線を練習問題だけで決め、成績を出す |
 
 - 参照棚は、未知の製品の一覧を見ずに、サイトの対象分類から機械的に作ります。未知の製品自身が参照棚にも無い場合の成績も、必ず一緒に出します（見分けはその分落ちます）

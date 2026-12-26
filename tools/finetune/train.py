@@ -13,7 +13,9 @@ for i in D['train']: by[R[i]['kit']].append(i)
 if C['exclude']: ex=set(json.load(open(C['exclude']))); by={k:v for k,v in by.items() if k not in ex}
 PX=lambda i:(np.asarray(X[i]),np.asarray(M[i]))
 if C['extra']:
-    XE=np.load(C['extra']); xe,me_=XE['x'],XE['m']; n0=len(X); PX=lambda i:(np.asarray(X[i]),np.asarray(M[i])) if i<n0 else (xe[i-n0],me_[i-n0])
+    XE=np.load(C['extra']); f_=C['extra'][:-4]  # 写真は .npy に書き出してディスクから読む（全てメモリに載せると、大型のモデルで足りなくなる）
+    for z in 'xm': os.path.exists(f'{f_}_{z}.npy') and os.path.getmtime(f'{f_}_{z}.npy')>=os.path.getmtime(C['extra']) or np.save(f'{f_}_{z}.npy',XE[z])
+    xe,me_=(np.load(f'{f_}_{z}.npy',mmap_mode='r') for z in 'xm'); n0=len(X); PX=lambda i:(np.asarray(X[i]),np.asarray(M[i])) if i<n0 else (xe[i-n0],me_[i-n0])
     for j,k in enumerate(XE['k']): by.setdefault('+'+str(k),[]).append(n0+j)
 tk=sorted(by)
 if C['kits']: tk=sorted(rng.permutation(tk)[:C['kits']])
