@@ -5,15 +5,16 @@ function ftOverviewRow(table) {
   const r = DATA && DATA.finetune_study && DATA.finetune_study.overview && DATA.finetune_study.overview.row;
   if (!r) return "";
   const heat = (v) => `<span class="heat-cell" style="${heatStyle(v)}">`;
+  const before = r.before_label || "再学習前";
   const none = `<td class="num">—</td>`, untested = `<td class="num">—<div class="price-sub">未検証</div></td>`;
   const name = `<td><span class="vendor-pill vec">ローカルNN</span> <strong>${esc(r.name)}</strong><div class="price-sub">${esc(r.sub)}</div></td>`;
   const cells = table === "matrix"
     ? `<td class="num">${heat(r.top1)}${r.top1.toFixed(1)}%</span></td>${none}${none}
-       <td class="num"><strong>${esc(r.auc)}</strong><div class="price-sub">再学習前 ${esc(r.auc_before)}</div></td>${untested}${untested}${untested}
+       <td class="num"><strong>${esc(r.auc)}</strong><div class="price-sub">${esc(before)} ${esc(r.auc_before)}</div></td>${untested}${untested}${untested}
        <td class="num"><strong>¥0</strong><div class="price-sub">自前の計算機</div></td>`
-    : `<td class="num"><strong>${r.top1.toFixed(1)}%</strong><div class="price-sub">再学習前 ${r.top1_before.toFixed(1)}%</div></td>
+    : `<td class="num"><strong>${r.top1.toFixed(1)}%</strong><div class="price-sub">${esc(before)} ${r.top1_before.toFixed(1)}%</div></td>
        ${r.tiers.map((v) => `<td class="num">${heat(v)}${v}%</span></td>`).join("")}${none}
-       <td class="num">+${r.fix} / −${r.brk}<div class="price-sub">再学習前と比較</div></td>`;
+       ${r.fix == null ? none : `<td class="num">+${r.fix} / −${r.brk}<div class="price-sub">再学習前と比較</div></td>`}`;
   return `<tr class="highlight-row">${name}${cells}</tr>`;
 }
 
@@ -84,6 +85,32 @@ function ftTip(html, cx, cy) {
   tip.style.top = `${cy + 18 + b.height > innerHeight ? cy - b.height - 12 : cy + 18}px`;
 }
 
+// モデルの大きさと正解率（finetune_study.size）。横は重みの個数の対数
+function renderFinetuneSize(S) {
+  const Z = S.size;
+  if ($("ft-size")) $("ft-size").hidden = !Z;
+  if (!Z || !$("ft-size-plot")) return;
+  const f1 = (v) => `${Number(v).toFixed(1)}%`;
+  const count = (m) => (m >= 100 ? `${(m / 100).toFixed(1)}億個` : `${m.toLocaleString()}00万個`);
+  const [x0, x1] = Z.x.map(Math.log), [y0, y1] = Z.y;
+  const X = (m) => ((Math.log(m) - x0) / (x1 - x0)) * 100, Y = (v) => ((v - y0) / (y1 - y0)) * 100;
+  setHtml("ft-size-title", esc(Z.title));
+  setHtml("ft-size-lead", Z.lead_html);
+  setHtml("ft-size-legend", Z.lines.map((l) => `<span class="fc-key"><i class="${l.c}"></i>${esc(l.name)}</span>`).join(""));
+  const tip = (l, p) => `<strong>${esc(p.name)}</strong>（${count(p.m)}）<br>学習率 ${esc(p.lr)}<br>微調整前 ${f1(p.before)} → 微調整後 <strong>${f1(p.after)}</strong>${p.ci ? `<br>95%区間 ${p.ci.join("〜")}` : ""}<br>${esc(S.tiers.map((n, i) => `${n} ${f1(p.tiers[i])}`).join(" ／ "))}`;
+  setHtml("ft-size-plot", `<div class="fz-plot"><div class="fc-y" aria-hidden="true">${Z.yticks.map((v) => `<span style="bottom:${Y(v)}%">${v}%</span>`).join("")}</div>
+    <div class="fc-area">${Z.yticks.map((v) => `<b style="bottom:${Y(v)}%"></b>`).join("")}
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${Z.lines.map((l) => `<path class="${l.c}" d="M${l.points.map((p) => `${X(p.m).toFixed(2)} ${(100 - Y(p.after)).toFixed(2)}`).join("L")}"/>`).join("")}</svg>
+      ${Z.lines.map((l) => l.points.map((p) => `<span class="fz-dot ${l.c}" tabindex="0" role="img" aria-label="${esc(`${p.name}、${count(p.m)}、学習率${p.lr}、${f1(p.after)}`)}" data-ft-tip="${esc(tip(l, p))}" style="left:${X(p.m)}%;bottom:${Y(p.after)}%"></span>${p.label ? `<span class="fz-label ${p.label}" aria-hidden="true" style="left:${X(p.m)}%;bottom:${Y(p.after)}%">${esc(p.short || p.name)}<strong>${f1(p.after)}</strong></span>` : ""}`).join("")).join("")}</div>
+    <div class="fc-xaxis" aria-hidden="true">${Z.xticks.map((t) => `<span style="left:${X(t[0])}%">${esc(t[1])}</span>`).join("")}</div></div>`);
+  const timed = Z.rows.some((g) => g.rows.some((r) => r.infer));  // 処理時間をまだ測っていない間は、列を出さない
+  if ($("ft-size-infer")) $("ft-size-infer").hidden = !timed;
+  setHtml("ft-size-rows", Z.rows.map((g) => `<tr class="ft-train-g"><th colspan="9" scope="colgroup">${esc(g.g)}</th></tr>` + g.rows.map((r) => `<tr class="${r.best ? "highlight-row" : ""}"><td><strong>${esc(r.name)}</strong><div class="price-sub">学習率 ${esc(r.lr)}</div></td><td class="num">${count(r.m)}</td>
+    <td class="num">${f1(r.before)}</td><td class="num"><span class="heat-cell" style="${heatStyle(r.after)}">${f1(r.after)}</span>${r.ci ? `<div class="price-sub">${r.ci.map((v) => v.toFixed(1)).join("〜")}</div>` : ""}</td>
+    <td class="num">${f1(r.tiers[2])}</td><td class="num">${f1(r.tiers[3])}</td><td class="num">${esc(r.shape)}</td><td class="num">${esc(r.train || "—")}</td>${timed ? `<td class="num">${esc(r.infer || "—")}</td>` : ""}</tr>`).join("")).join(""));
+  setHtml("ft-size-note", Z.note_html);
+}
+
 // 学習設定と学習曲線（finetune_study.training）
 function renderFinetuneTraining(S) {
   const R = S.training;
@@ -116,8 +143,8 @@ function renderFinetuneTraining(S) {
   setHtml("ft-train-rows", R.settings.map((g) => `<tr class="ft-train-g"><th colspan="3" scope="colgroup">${esc(g.g)}</th></tr>` + g.rows.map((r) => `<tr><td><strong>${esc(r.k)}</strong></td><td>${r.v}</td><td class="ft-train-n">${esc(r.n)}</td></tr>`).join("")).join(""));
   setHtml("ft-train-models", R.models.map((m) => `<tr><td><strong>${esc(m.name)}</strong></td><td class="num">${esc(m.lr)}</td><td class="num">${m.drop ? "50%" : "—"}</td>
     <td class="num">${m.loss[0].toFixed(1)} → ${m.loss[m.loss.length - 1].toFixed(1)}</td>
-    ${["0.5", "1.0"].map((a) => `<td class="num">${Number(a) === m.alpha ? `<strong class="ft-pick">${f1(m.val[a])}</strong>` : f1(m.val[a])}</td>`).join("")}
-    <td class="num">${m.alpha.toFixed(1)}</td><td class="num">${f1(m.test)}</td><td class="num">${m.min}分</td></tr>`).join(""));
+    ${["0.5", "0.75", "1.0"].map((a) => `<td class="num">${m.val[a] == null ? "—" : Number(a) === m.alpha ? `<strong class="ft-pick">${f1(m.val[a])}</strong>` : f1(m.val[a])}</td>`).join("")}
+    <td class="num">${m.alpha % 1 ? m.alpha : m.alpha.toFixed(1)}</td><td class="num">${f1(m.test)}</td><td class="num">${m.min}分</td></tr>`).join(""));
   setHtml("ft-train-models-note", R.models_note_html);
   setHtml("ft-train-todo", R.todo_html);
 
@@ -209,6 +236,23 @@ function renderFinetuneStudy() {
     setHtml("ft-legacy-body", L.body_html);
   }
 
+  // 公開モデルの組み合わせ。段（g）毎に、点と95%区間を並べる
+  const O = S.open;
+  if ($("ft-open")) $("ft-open").hidden = !O;
+  if (O && $("ft-open-plot")) {
+    setHtml("ft-open-title", esc(O.title));
+    setHtml("ft-open-caption", esc(O.caption));
+    setHtml("ft-open-lead", O.lead_html);
+    setHtml("ft-open-plot", O.groups.map((g) => `<div class="ft-group">${esc(g.g)}</div>` + g.rows.map((r) => {
+      const v = (n) => (g.digits ? f1(n) : String(Math.round(n)));
+      const tip = `<strong>${esc(r.name)}</strong><br>${v(r.top1)}%${r.ci ? `（95%区間 ${r.ci.map(v).join("〜")}）` : ""}${r.tiers ? `<br>${esc(S.tiers.map((n, i) => `${n} ${v(r.tiers[i])}%`).join(" ／ "))}` : ""}`;
+      return `<div class="ft-name"><b>${esc(r.name)}</b><div class="price-sub">${esc(r.sub)}</div></div>
+        <div class="ft-track" tabindex="0" data-ft-tip="${esc(tip)}">${r.ci ? `<span class="ft-line${r.kind === "ai" ? " ai" : ""}" style="left:${x(r.ci[0])};width:${w(r.ci[0], r.ci[1])}"></span>` : ""}<span class="ft-dot ${r.kind}" style="left:${x(r.top1)}"></span></div>
+        <div class="ft-val">${v(r.top1)}%${r.delta ? `<small>${esc(r.delta)}</small>` : ""}</div>`;
+    }).join("")).join("") + axis);
+    setHtml("ft-open-body", O.body_html);
+  }
+
   const models = S.models.map((m) => {
     const tip = `<strong>${esc(m.name)}</strong><br>微調整前 ${f1(m.before.macro)}%（95%区間 ${m.before.ci.join("〜")}）<br>微調整後 ${f1(m.after.macro)}%（95%区間 ${m.after.ci.join("〜")}）<br>${esc(tierText(m.after.tiers))}`;
     return `<div class="ft-name"><b>${esc(m.name)}</b><div class="price-sub">${esc(m.pre)} · ${esc(m.params)}</div></div>
@@ -218,6 +262,7 @@ function renderFinetuneStudy() {
   setHtml("ft-models", models);
   setHtml("ov-ft-models", models);
   renderFinetuneOverview(S);
+  renderFinetuneSize(S);
   renderFinetuneArch(S);
   renderFinetuneTraining(S);
 

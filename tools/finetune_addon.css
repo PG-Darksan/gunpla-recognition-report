@@ -123,6 +123,28 @@ i.sq.frozen, .fa-stack .frozen { background: #d8d4c8; }
 .fc-xaxis { position: relative; height: 0; top: 7px; }
 .fc-xaxis span { position: absolute; transform: translateX(-50%); }
 .fc-axis-note { margin: 0 0 12px; font-size: 0.76rem; color: var(--ink-muted); }
+/* モデルの大きさと正解率 */
+#ft-size[hidden] { display: none; }
+.fz-plot { position: relative; padding: 14px 64px 26px 42px; }
+.fz-plot .fc-area { height: 300px; }
+.fz-plot .fc-y { width: 36px; top: 14px; bottom: 26px; }
+.fz-plot .fc-xaxis span { white-space: nowrap; }
+.fz-dot { position: absolute; width: 11px; height: 11px; margin: 0 0 -5.5px -5.5px; border-radius: 50%; box-shadow: 0 0 0 2px var(--surface); outline-offset: 4px; }
+.fz-dot::before { content: ""; position: absolute; inset: -9px; }
+.fz-dot:hover, .fz-dot:focus-visible { z-index: 3; }
+.fz-label { position: absolute; z-index: 2; font-size: 0.74rem; line-height: 1.3; color: var(--ink-secondary); white-space: nowrap; pointer-events: none; transform: translateX(-50%); margin-bottom: 10px; text-align: center; }
+.fz-label strong { display: block; color: var(--ink); font-variant-numeric: tabular-nums; }
+.fz-label.below { transform: translate(-50%, 100%); margin-bottom: -10px; }
+.fz-label.right { transform: translateY(50%); margin: 0 0 0 11px; text-align: left; }
+.fz-label.left { transform: translate(-100%, 50%); margin: 0 0 0 -11px; text-align: right; }
+.fc-key .sg, .fz-dot.sg { background: #b45309; }
+.fc-key .dn, .fz-dot.dn { background: #0d9488; }
+.fc-key .old, .fz-dot.old { background: #64748b; }
+.fz-dot.l2 { background: #1d4ed8; }
+.fz-dot.l3 { background: #0b1f5c; }
+.fc-area path.sg { stroke: #b45309; }
+.fc-area path.dn { stroke: #0d9488; }
+.fc-area path.old { stroke: #64748b; }
 .fc-details { margin-top: 16px; }
 .fc-details summary { font-size: 0.82rem; font-weight: 700; color: var(--cobalt); cursor: pointer; }
 .fc-details .vlm-table td:first-child { white-space: nowrap; }
@@ -143,6 +165,8 @@ i.sq.frozen, .fa-stack .frozen { background: #d8d4c8; }
 }
 @media (max-width: 640px) {
   .fc-grid, #ft-loss-lr { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 14px; }
+  .fz-plot { padding-left: 38px; padding-right: 30px; }
+  #ft-size-rows td:first-child { min-width: 118px; }
   .fc-area { height: 88px; }
   table:has(> #ft-train-rows) { display: block; min-width: 0; }
   table:has(> #ft-train-rows) thead { display: none; }

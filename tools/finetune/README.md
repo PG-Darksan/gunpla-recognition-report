@@ -22,6 +22,32 @@
 
 1条件だけなら `python train.py '{"name":"test","model":"vit_b16","mode":"full"}'` で動きます。指定出来る項目は `train.py` の先頭の `C` を見て下さい。
 
+## 10億個級のモデルを、GPU の無い 16GB の計算機で学習する
+
+`train.py` の設定に `"lowmem":true` を足すと、全ての層の学習を省メモリ版（`lowmem.py`）で行います。学習の手順と式は通常版と同じで、途中の値の計算し直し、勾配と Adam の状態の16ビット化、重みのディスク退避で記憶量を減らします。
+
+- 約11.6億個のモデルで、最大約13GBを使う。他の処理と重ねず、1本ずつ動かす事
+- 空き容量が、1本につき約10GB要る（採点が終わると自動で消える）
+- `amx_bf16` に対応した CPU が前提。対応していないと、記憶量は足りても時間が掛かり過ぎる
+- 早期停止とも併用出来る。途中の保存に、検証の記録も含める
+
+## 公開モデルの組み合わせで、生成AIと同じ100問を解く（`open/`）
+
+公開されていて手元で動くモデルだけを組み合わせます。条件は、100問と機体が重ならない製品で作った練習問題だけで決め、100問は最後に1回だけ解きます。`FT_WORK` の中で、順に実行します。
+
+| 順 | ファイル | 内容 |
+|---|---|---|
+| 1 | `open/practice.py` | 練習問題（`prox`）を作る。背景は部屋の写真（`dl_coco/train`・`dl_coco/val` に置いた JPEG） |
+| 2 | `open/locate.py` | 写真の中の製品の位置を探す小さな部品を学習する。`locate.py legacy100` の様に名前を付けると、学習済みの部品で位置だけを求める |
+| 3 | `run_queue.py` | 画像モデルを `"aug":"room"`（部屋に置いた様に見せる加工）と `"exclude"`（評価に出る機体を外す）付きで学習する |
+| 4 | `open/match.py` | 製品を拡大した切り出しと棚の写真を、小片（14〜16px 角）毎に照合する |
+| 5 | `open/score.py cand` → `open/vlm_pick.py` | 1位と2位の点差が小さい問だけ、公開の画像対応AI（llama.cpp で動かす）に上位4候補から選ばせる |
+| 6 | `open/score.py show` | 正解率、95%区間、未知の製品の見分けを出す |
+
+100問の側は、`open/hundred.py` で練習問題と同じ形に揃えてから、2・4・5・6 を `legacy100` の名前で実行します。
+
+最終版で使うモデルは `vit_l16`・`vit_b16`・`siglip2_b16`・`dinov2_b14`・`siglip2_g16` の5つで、同じ重みで足します（学習の加工は `vit_b16` だけ `"strong"`、他は `"room"`）。5 は練習問題で上積みが無かったので、最終版では使っていません。
+
 ## 早期停止
 
 学習の途中で、検証用キットの1位正解率（4条件の平均）を測ります。伸びなくなったら打ち切り、一番高かった時の重みに戻してから、混合率の選択と採点に進みます。テスト用キットは使いません。
@@ -46,5 +72,7 @@
 ## 使う重み（`$FT_WORK/dl_weights/` に置く）
 
 `zoo.py` の `ZOO` にファイル名が有ります。SigLIP 2・SigLIP・ViT（AugReg）は Google の公開バケット、Swin は公式の GitHub Releases、EfficientNetV2・ResNet50・MobileNetV3 は timm の GitHub Releases、ConvNeXt（1k版）は Keras の公開バケット、DINOv2・ConvNeXt（22k版）は Meta の公開サーバー（`dl.fbaipublicfiles.com`）、DINOv3・CLIP は Hugging Face から入手出来ます。DINOv3 は独自の利用許諾なので、使う前に条件を確認して下さい。
+
+大型の4つ（`siglip2_g16`・`dinov2_g14`・`vit_h14`・`vit_l16`）は、Hugging Face の timm の頁（`vit_giantopt_patch16_siglip_256.v2_webli`・`vit_giant_patch14_dinov2.lvd142m`・`vit_huge_patch14_224.orig_in21k`・`vit_large_patch16_224.augreg_in21k`）の `model.safetensors` を使います。どれも Apache-2.0 です。`vit_h14` だけは初期の学習法の版しか無いので、同じ学習法の ViT-B/16（`vit_b16_orig`、`vit_base_patch16_224.orig_in21k`）を対照に使います。
 
 384px版の SigLIP2・SigLIP（`siglip2_b16_384`・`siglip_b16_384`）も同じ Google の公開バケット（big_vision）に有ります。学習時の記憶量が大きいので、16GBの計算機では1本ずつ動かし、他の重い処理と重ねない事。
