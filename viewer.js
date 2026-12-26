@@ -3,7 +3,7 @@
 const PDFJS = new URL("./vendor/pdfjs/", import.meta.url).href;
 
 const DECKS = [
-  { id: "story", label: "写真から型番・部品を当てる", url: "downloads/accuracy_verification_story_slides.pdf.enc" },
+  { id: "story", label: "写真から型番・部品を当てる", url: "downloads/accuracy_verification_story_slides.pdf.enc?v=2" },
   { id: "nn", label: "画像AIの内部構造と、学習させた層", url: "downloads/local_nn_structure_slides.pdf.enc?v=2" },
   { id: "math", label: "数式で見る画像AI（ArcFace・ViT・SigLIP）", url: "downloads/math_formula_slides.pdf" },
   { id: "bom1", label: "図面から部品表 プラモデル編", url: "releases/drawing-to-bom-2026-12-24/drawing-to-bom-report.pdf" },
@@ -52,9 +52,13 @@ const CSS = `
 .vp-chapters { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
 .vp-chapters button { min-height:34px; padding:4px 10px; font-family:inherit; font-size:13px; font-weight:600; color:#374151; background:#fff;
   border:1px solid #cdc9be; border-radius:17px; cursor:pointer; }
+.vp-save { display:block; min-height:40px; margin-top:10px; padding:6px 16px; font-family:inherit; font-size:14px; font-weight:700; color:#1d4ed8;
+  background:#fff; border:1px solid #1d4ed8; border-radius:6px; cursor:pointer; font-variant-numeric:tabular-nums; }
+.vp-save:hover:not(:disabled) { background:#eef3fe; }
+.vp-save:disabled { cursor:progress; opacity:.75; }
 .vp-chapters button:hover:not([aria-current=true]) { background:#eef3fe; }
 .vp-chapters [aria-current=true] { color:#fff; background:#1d4ed8; border-color:#1d4ed8; }
-:is(.vp-play,.vp-chapters button,.sv-open):focus-visible { outline:3px solid #f2b705; outline-offset:2px; }
+:is(.vp-play,.vp-save,.vp-chapters button,.sv-open):focus-visible { outline:3px solid #f2b705; outline-offset:2px; }
 .vp-play:focus-visible { outline-offset:-4px; }
 .sv-open { padding:4px 10px; font-size:.75rem; font-weight:700; color:#fff; background:#1d4ed8; border:1px solid #1d4ed8;
   border-radius:4px; cursor:pointer; white-space:nowrap; font-family:inherit; flex-shrink:0; }
@@ -94,11 +98,13 @@ function loadPdfjs() {
  * @param {string} ctx.password password that unlocked the report
  * @param {{id: string, title: string, file: string, poster: string, chapters: [number, string][], page?: number}[]} ctx.videos
  * @param {(file: string, onProgress: (msg: string) => void) => Promise<string>} ctx.videoUrl address a <video> can play
+ * @param {(video: object, onProgress: (msg: string) => void) => Promise<void>} ctx.saveVideo saves the video to the device as an mp4
+ * @param {(file: string) => number} ctx.videoSize size of a video in bytes
  * @param {(path: string) => string} ctx.src address of an image, loaded when it comes near the screen
  * @param {(path: string) => Promise<string>} ctx.loadImage address of an image that is already loaded
  * @param {(url: string, onProgress: (msg: string) => void) => Promise<ArrayBuffer>} ctx.fetchDecrypted
  */
-export function setupViewer({ password, videos: list, videoUrl, src, loadImage, fetchDecrypted }) {
+export function setupViewer({ password, videos: list, videoUrl, saveVideo, videoSize, src, loadImage, fetchDecrypted }) {
   const style = document.createElement("style");
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -129,7 +135,25 @@ export function setupViewer({ password, videos: list, videoUrl, src, loadImage, 
       list.appendChild(b);
       return { at, b };
     });
-    root.append(frame, list);
+    const save = document.createElement("button");
+    save.type = "button";
+    save.className = "vp-save";
+    save.setAttribute("aria-live", "polite");
+    const saveText = `⬇ 動画をダウンロード（${(videoSize(video.file) / 1048576).toFixed(0)} MB）`;
+    save.textContent = saveText;
+    save.addEventListener("click", async () => {
+      save.disabled = true;
+      save.textContent = "準備しています…";
+      try {
+        await saveVideo(video, (msg) => { save.textContent = msg; });
+        save.textContent = "✓ 保存しました（もう一度保存する）";
+      } catch (err) {
+        save.textContent = `保存出来ませんでした。もう一度押して下さい。${err?.message || ""}`;
+      } finally {
+        save.disabled = false;
+      }
+    });
+    root.append(frame, list, save);
 
     let el = null, startAt = 0, resumeAt = 0;
     const self = { root, start, pause: () => el?.pause() };

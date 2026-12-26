@@ -222,8 +222,8 @@ PANE = f"""<!-- {S} -->
 """
 
 # ---- 先頭の「総合比較」に出す分
-HERO = f"""    <!-- {S} --><p class="hero-lead" id="ov-ft-lead"></p><!-- {E} -->
-"""
+# 題名の下の説明文は置かない。古い本文に残っていれば外す
+HERO_LEAD = re.compile(r' *<p class="hero-lead">(?:(?!</p>).)*で算出しました。\s*</p>\n', re.S)
 CARD = f"""    <!-- {S} --><article class="rec-card ov-ft-card" id="ov-ft-card"></article><!-- {E} -->
 """
 FIGURE = f"""    <!-- {S} -->
@@ -310,9 +310,9 @@ def patch(report: dict, study: dict, video: dict | None = None) -> dict:
         sys.exit("先頭の頁の、スライドのボタンが見付かりません。何も変更していません。")
     body = body[: story.end()] + DECK_QUICK + body[story.end():]
 
-    lead_end = "で算出しました。\n    </p>\n"
     tiers, difficulty = '    <div class="rec-grid" id="ov-rec-grid"></div>', "    <!-- Gundam T1 / T2 / T3 / T4 Difficulty Breakdown"
-    body = once(body, lead_end, lead_end + HERO, "先頭の説明文")
+    body = HERO_LEAD.sub("", body)
+    study.get("overview", {}).pop("lead_html", None)
     body = once(body, tiers, CARD + tiers, "推奨構成の上")
     body = once(body, difficulty, FIGURE + difficulty, "難易度別の表の上")
     for old, new in BODY_SWAPS:
@@ -323,7 +323,7 @@ def patch(report: dict, study: dict, video: dict | None = None) -> dict:
     js = once(js, f'{measured}"', f'{measured}{COUNT.format(len(study["models"]))}"', "実測したモデルの数")
     js = once(js, "    renderAdvancedStudies();", "    renderAdvancedStudies();\n    renderFinetuneStudy();", "描画の呼び出し")
     wrap = lambda name: f"\n/* {S} */\n{(TOOLS / name).read_text(encoding='utf-8')}/* {E} */"
-    report.update(body_html=body, css=css + wrap("finetune_addon.css"), js=js + wrap("finetune_addon.js"))
+    report.update(body_html=body, raw_index_html=HERO_LEAD.sub("", report["raw_index_html"]), css=css + wrap("finetune_addon.css"), js=js + wrap("finetune_addon.js"))
     report["data"]["finetune_study"] = study
     return report
 
