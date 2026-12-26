@@ -7,7 +7,7 @@ function setupMatrixSort() {
   const valueOf = (row, col) => {
     const cell = row.cells[col];
     if (col === 0) return cell.querySelector("strong").textContent.trim();
-    const v = parseFloat(cell.textContent.trim().replace(/[¥,]/g, ""));
+    const v = parseFloat(cell.textContent.trim().replace(/[約¥,]/g, ""));
     return Number.isNaN(v) ? null : v;
   };
   heads.forEach((th, col) => {

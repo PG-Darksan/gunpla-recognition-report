@@ -9,9 +9,9 @@ function ftOverviewRow(table) {
   const none = `<td class="num">—</td>`;
   const name = `<td><span class="vendor-pill vec">ローカルNN</span> <strong>${esc(r.name)}</strong><div class="price-sub">${esc(r.sub)}</div></td>`;
   const cells = table === "matrix"
-    ? `<td class="num">${heat(r.top1)}${r.top1.toFixed(1)}%</span><div class="price-sub">${r.tiers.join("/")}</div></td>${none}${none}
+    ? `<td class="num">${heat(r.top1)}${r.top1.toFixed(1)}%</span><div class="price-sub">${r.tiers.join("/")}</div></td>
        <td class="num"><strong>${esc(r.auc)}</strong><div class="price-sub">棄却 ${r.unk}/20</div></td>
-       <td class="num">${heat(r.parts)}${r.parts.toFixed(1)}%</span></td>${none}
+       <td class="num">${heat(r.parts)}${r.parts.toFixed(1)}%</span></td>
        <td class="num"><strong>${esc(r.parts_auc)}</strong><div class="price-sub">棄却 ${r.parts_unk}/20</div></td>
        <td class="num"><strong>¥0</strong><div class="price-sub">自前の計算機</div><div class="price-sub">${esc(r.sec)}</div></td>`
     : `<td class="num"><strong>${r.top1.toFixed(1)}%</strong><div class="price-sub">${esc(before)} ${r.top1_before.toFixed(1)}%</div></td>
@@ -27,9 +27,9 @@ function ftFairRow(table, r) {
   const none = `<td class="num">—</td>`;
   const name = `<td>${vendorPill(r.vendor)} <strong>${esc(r.name)}</strong><div class="price-sub">${esc(r.sub)}</div></td>`;
   const cells = table === "matrix"
-    ? `<td class="num">${heat(r.top1)}${r.top1.toFixed(1)}%</span><div class="price-sub">${r.tiers.join("/")}</div></td>${none}${none}
-       <td class="num"><strong>${esc(r.auc)}</strong><div class="price-sub">棄却 ${r.unk}/20</div></td>${none}${none}${none}
-       <td class="num">—<div class="price-sub">全件: ${esc(r.cost)}</div><div class="price-sub">${esc(r.sec)}</div></td>`
+    ? `<td class="num">${heat(r.top1)}${r.top1.toFixed(1)}%</span><div class="price-sub">${r.tiers.join("/")}</div></td>
+       <td class="num"><strong>${esc(r.auc)}</strong><div class="price-sub">棄却 ${r.unk}/20</div></td>${none}${none}
+       <td class="num"><strong>${esc(r.cost)} / —</strong><div class="price-sub">${esc(r.sec)}</div></td>`
     : `<td class="num"><strong>${r.top1.toFixed(1)}%</strong></td>${r.tiers.map((v) => `<td class="num">${heat(v)}${v}%</span></td>`).join("")}${none}${none}`;
   return `<tr class="highlight-row">${name}${cells}</tr>`;
 }
