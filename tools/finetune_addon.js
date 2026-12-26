@@ -1,6 +1,6 @@
 /* ローカルNNの微調整検証：DATA.finetune_study を表と図にする（発展検証④と、総合比較の先頭） */
 
-// 総合比較の表2つに足す、ローカルNNの1行
+// 総合比較の表2つに足す行：ローカルNNと、同じ条件で解かせた生成AI（overview.fair。無ければ出さない）
 function ftOverviewRow(table) {
   const r = DATA && DATA.finetune_study && DATA.finetune_study.overview && DATA.finetune_study.overview.row;
   if (!r) return "";
@@ -17,6 +17,20 @@ function ftOverviewRow(table) {
     : `<td class="num"><strong>${r.top1.toFixed(1)}%</strong><div class="price-sub">${esc(before)} ${r.top1_before.toFixed(1)}%</div></td>
        ${r.tiers.map((v) => `<td class="num">${heat(v)}${v}%</span></td>`).join("")}${none}
        ${r.fix == null ? none : `<td class="num">+${r.fix} / −${r.brk}<div class="price-sub">再学習前と比較</div></td>`}`;
+  return `<tr class="highlight-row">${name}${cells}</tr>${ftFairRow(table, DATA.finetune_study.overview.fair)}`;
+}
+
+// ローカルNNと同じ条件（カタログ全部から、写真だけで選ぶ）で解かせた生成AIの1行
+function ftFairRow(table, r) {
+  if (!r) return "";
+  const heat = (v) => `<span class="heat-cell" style="${heatStyle(v)}">`;
+  const none = `<td class="num">—</td>`;
+  const name = `<td>${vendorPill(r.vendor)} <strong>${esc(r.name)}</strong><div class="price-sub">${esc(r.sub)}</div></td>`;
+  const cells = table === "matrix"
+    ? `<td class="num">${heat(r.top1)}${r.top1.toFixed(1)}%</span><div class="price-sub">${r.tiers.join("/")}</div></td>${none}${none}
+       <td class="num"><strong>${esc(r.auc)}</strong><div class="price-sub">棄却 ${r.unk}/20</div></td>${none}${none}${none}
+       <td class="num">—<div class="price-sub">全件: ${esc(r.cost)}</div><div class="price-sub">${esc(r.sec)}</div></td>`
+    : `<td class="num"><strong>${r.top1.toFixed(1)}%</strong></td>${r.tiers.map((v) => `<td class="num">${heat(v)}${v}%</span></td>`).join("")}${none}${none}`;
   return `<tr class="highlight-row">${name}${cells}</tr>`;
 }
 
@@ -228,7 +242,7 @@ function renderFinetuneStudy() {
   else {
     const plot = L.rows.map((r) => {
       const tip = `<strong>${esc(r.name)}</strong><br>${r.top1}%${r.ci ? `（95%区間 ${r.ci.join("〜")}）` : ""}<br>${esc(tierText(r.tiers))}`;
-      return `<div class="ft-name"><b>${esc(r.name)}</b><div class="price-sub">${esc(r.sub)}</div></div>
+      return `${r.g ? `<div class="ft-group">${esc(r.g)}</div>` : ""}<div class="ft-name"><b>${esc(r.name)}</b><div class="price-sub">${esc(r.sub)}</div></div>
         <div class="ft-track" tabindex="0" data-ft-tip="${esc(tip)}">${r.ci ? `<span class="ft-line${r.kind === "ai" ? " ai" : ""}" style="left:${x(r.ci[0])};width:${w(r.ci[0], r.ci[1])}"></span>` : ""}<span class="ft-dot ${r.kind}" style="left:${x(r.top1)}"></span></div>
         <div class="ft-val">${r.top1}%</div>`;
     }).join("") + axis;

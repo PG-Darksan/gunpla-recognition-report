@@ -48,8 +48,8 @@ PANE = f"""<!-- {S} -->
     <div class="kpi-strip" id="ft-kpis"></div>
     <div class="figure-card" id="ft-legacy">
       <div class="figure-head">
-        <h3 class="figure-title">同じ100問での比較：再学習した画像検索と Gemini 等の生成AI</h3>
-        <span class="figure-caption">型番を1位で当てた率。生成AIが見たのと同じ写真で採点</span>
+        <h3 class="figure-title">同じ100問での比較：公開モデルの組と生成AI</h3>
+        <span class="figure-caption">型番を1位で当てた率。上の段は、選ぶ範囲（100製品全部）と手がかり（写真だけ）を揃えた比較。下の段は条件が違うので、上の段とは比べられない</span>
       </div>
       {LEGEND.format('<span><i class="after"></i>画像検索・再学習後</span><span><i class="before"></i>画像検索・再学習前</span><span><i class="ai"></i>生成AI</span><span><i class="ci"></i>95%区間</span>')}
       <div class="ft-plot" id="ft-legacy-plot"></div>
@@ -260,6 +260,7 @@ BODY_SWAPS = [
     ("① 全10モデル比較・推奨構成", "① 全10モデル比較・ローカルNN・推奨構成"),
     ("全10モデル横断ベンチマーク一覧（", "全10モデル＋ローカルNN 横断ベンチマーク一覧（"),
     ("（各25問・全10モデル）</h3>", "（各25問・全10モデル＋ローカルNN）</h3>"),
+    ("他の生成AIは 12/06 に、同じ問題で計測</span>", "他の生成AIは 12/06 に、同じ問題で計測。型番の成績は条件が2通り有る：ローカルNN と「同じ条件」の行は、100製品全部から写真だけで選ぶ。他の生成AIの行は、画像検索が絞った3〜10件から製品名も見て選ぶので、そのまま比べられない</span>"),
 ]
 COUNT = " ＋ 12/25 ローカルNN {}種の微調整"  # 種類の数は、結果に入っているモデルの数から書く
 JS_SWAPS = [
