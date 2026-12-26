@@ -10,6 +10,7 @@
 """
 import argparse
 import csv
+import ctypes
 import json
 import re
 import statistics
@@ -23,6 +24,7 @@ import numpy as np
 import pypdfium2 as pdfium
 import pypdfium2.raw as raw
 
+import catalog
 from engine import Engine
 
 DPI = 200
@@ -108,14 +110,43 @@ def union(bs):
 
 
 # ---------- 文字 ----------
-def layer_lines(page, H):
-    """PDF に入っている文字を、行の断片毎に取り出す"""
-    tp, out = page.get_textpage(), []
-    for i in range(tp.count_rects()):
-        x0, y0, x1, y1 = tp.get_rect(i)
-        t = norm(tp.get_text_bounded(x0, y0, x1, y1))
-        if t:
-            out.append(dict(text=t, score=1.0, box=[x0 * K, H - y1 * K, x1 * K, H - y0 * K]))
+def layer_lines(page, H, W=None):
+    """PDF に入っている文字を、行の断片毎に取り出す。1字ずつ読み、同じ行で続いている間をつなぐ"""
+    tp, out, cur = page.get_textpage(), [], None
+    c = [ctypes.c_double() for _ in range(4)]
+    text, gap, em, lo, end = "", False, raw.FS_RECTF(), (0, 0), 0
+    n = tp.count_chars()
+    hi = 0
+    for i in range(n + 1):
+        u = raw.FPDFText_GetUnicode(tp, i) if i < n else 0
+        if hi:  # 2つに分かれた字（サロゲートペア）
+            u, hi = (0x10000 + ((hi - 0xD800) << 10) + (u - 0xDC00) if 0xDC00 <= u < 0xE000 else u), 0
+        elif 0xD800 <= u < 0xDC00:
+            hi = u
+            continue
+        ch = chr(u) if u else ""
+        b = None
+        if raw.FPDFText_GetLooseCharBox(tp, i, ctypes.byref(em)) if ch.strip() else False:
+            lo = (em.left * K, em.right * K)
+        if ch.strip() and raw.FPDFText_GetCharBox(tp, i, *(ctypes.byref(v) for v in c)):  # 左、右、下、上
+            b = [c[0].value * K, H - c[3].value * K, c[1].value * K, H - c[2].value * K]
+        if b is None and i < n and ch in " \u00a0\u3000":
+            gap = True
+            continue
+        if cur and b:
+            h, k = max(cur[3] - cur[1], 1), b[3] - b[1]
+            size = max(h, k)
+            if min(cur[3], b[3]) - max(cur[1], b[1]) > 0.45 * min(h, k) and -0.6 * size < min(b[0] - last[2], max(0, lo[0] - end)) < (0.75 if gap else 0.6) * size and (k > 0.55 * h or k < 0.35 * h or h < 0.4 * k or min(cur[3], b[3]) - max(cur[1], b[1]) > 0.8 * k):
+                text += (" " if gap else "") + ch
+                cur, last, gap, end = union([cur, b]), b, False, lo[1]
+                continue
+        if cur and (b or i == n or ch in "\r\n"):
+            t = norm(text)
+            if t and (W is None or (-4 < (cur[0] + cur[2]) / 2 < W + 4 and -4 < (cur[1] + cur[3]) / 2 < H + 4)):
+                out.append(dict(text=t, score=1.0, box=cur))
+            cur = None
+        if b:
+            cur, last, text, gap, end = b, b, ch, False, lo[1]
     return out
 
 
@@ -160,7 +191,43 @@ def mark_labels(lines):
 
 
 # ---------- 図 ----------
-def embedded(page, W, H):
+def clip_box(o):
+    """画像に掛かっている切り抜き（クリップ）の枠。無ければ None"""
+    c = raw.FPDFPageObj_GetClipPath(o.raw)
+    n = raw.FPDFClipPath_CountPaths(c) if c else 0
+    out, x, y = None, ctypes.c_float(), ctypes.c_float()
+    for i in range(max(0, n)):
+        pts = []
+        for j in range(raw.FPDFClipPath_CountPathSegments(c, i)):
+            s = raw.FPDFClipPath_GetPathSegment(c, i, j)
+            if s and raw.FPDFPathSegment_GetPoint(s, ctypes.byref(x), ctypes.byref(y)):
+                pts.append((x.value, y.value))
+        if len(pts) > 2:
+            q = (min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts))
+            out = q if out is None else (max(out[0], q[0]), max(out[1], q[1]), min(out[2], q[2]), min(out[3], q[3]))
+    return out
+
+
+def trim(im, b):
+    """枠の中の、縁と同じ色の余白を落とす。[枠] か、中が一色なら None"""
+    x0, y0, x1, y1 = (int(round(v)) for v in b)
+    a = im[y0:y1, x0:x1].astype(np.int16)
+    if min(a.shape[:2]) < 8:
+        return None
+    e = np.concatenate([a[:3].reshape(-1, 3), a[-3:].reshape(-1, 3), a[:, :3].reshape(-1, 3), a[:, -3:].reshape(-1, 3)])
+    bg = np.median(e, 0)
+    if (np.abs(e - bg).max(1) < 14).mean() < 0.6:
+        return b
+    m = (np.abs(a - bg).max(2) > 22).astype(np.uint8)
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+    ys, xs = np.where(m.sum(1) > 1)[0], np.where(m.sum(0) > 1)[0]
+    if not len(ys) or not len(xs):
+        return None
+    return [x0 + int(xs[0]), y0 + int(ys[0]), x0 + int(xs[-1]) + 1, y0 + int(ys[-1]) + 1]
+
+
+def embedded(page, W, H, im=None):
+    """PDF に入っている画像と、頁の上で実際に見えている枠"""
     out = []
     for o in page.get_objects(filter=[raw.FPDF_PAGEOBJ_IMAGE], max_depth=6):
         try:
@@ -168,8 +235,18 @@ def embedded(page, W, H):
         except Exception:
             continue
         b = [max(0, x0 * K), max(0, H - y1 * K), min(W, x1 * K), min(H, H - y0 * K)]
+        whole = area(b)
+        if im is not None and whole:
+            c = clip_box(o)
+            if c:
+                q = [max(b[0], c[0] * K), max(b[1], H - c[3] * K), min(b[2], c[2] * K), min(b[3], H - c[1] * K)]
+                b = q if q[2] - q[0] > 4 and q[3] - q[1] > 4 else b
+            t = trim(im, b)
+            if t is None:
+                continue
+            b = t
         if min(b[2] - b[0], b[3] - b[1]) > 14 and max(b[2] - b[0], b[3] - b[1]) > 44:
-            out.append((b, o))
+            out.append((b, o if area(b) > 0.9 * whole else None))
     return out
 
 
@@ -554,13 +631,19 @@ def reread_header(im, lines, eng):
                 lines.append(dict(text=norm(r["text"]), score=r["score"], box=q))
 
 
+def look(im, b):
+    """絵の見た目の要約（同じ絵が何度も出る「印」を見分ける）"""
+    a = im[int(b[1]):int(b[3]), int(b[0]):int(b[2])]
+    return hash((round((b[2] - b[0]) / 8), round((b[3] - b[1]) / 8), (cv2.resize(a, (6, 6), interpolation=cv2.INTER_AREA) // 40).tobytes())) if min(a.shape[:2]) > 5 else 0
+
+
 def analyze(page, eng, ocr="auto"):
     """1頁 → 図と、図毎の文字の候補"""
     W, H = (round(v * K) for v in page.get_size())
     im = page.render(scale=K).to_numpy()[:, :, :3][:, :, ::-1].copy()
     H, W = im.shape[:2]
-    lines = layer_lines(page, H)
-    emb = embedded(page, W, H)
+    lines = layer_lines(page, H, W)
+    emb = embedded(page, W, H, im)
     scan = any(area(b) > 0.8 * W * H for b, _ in emb) and len(emb) <= 2
     native = ocr != "always" and not scan and sum(len(r["text"]) for r in lines) > 20
     how = "PDF内の文字"
@@ -592,7 +675,7 @@ def analyze(page, eng, ocr="auto"):
     mark_labels(lines)
     tab, orphan = table_rows(figs, lines, hv, lay, W, H)
     cl = [{d: cluster(b, d, boxes, lines, W, H) for d in "下上右左内"} for b in boxes]
-    return dict(im=im, orphan=orphan, figs=figs, lines=lines, table=tab, clusters=cl, how=how, angle=ang, size=(W, H))
+    return dict(im=im, orphan=orphan, figs=figs, lines=lines, table=tab, clusters=cl, how=how, angle=ang, size=(W, H), hv=hv, prints=[look(im, b) for b in boxes])
 
 
 def decide_shapes(pages, pattern):
@@ -711,8 +794,35 @@ def pick(rows, shapes, pattern):
     return best
 
 
+def better(n, p, old, cand):
+    """1頁の組み合わせを、塊毎の対応付け（catalog.py）と比べる。図毎に違う型番がほぼ揃っていれば今迄の答え、揃っていなければ塊毎の答えを採る"""
+    if len(p["figs"]) < 2 or not cand:
+        return old
+    use = cand + (catalog.capitals(p) if len({c["t"] for c in cand if c["w"] > 0.5}) < 0.3 * len(p["figs"]) else [])
+    new, good = catalog.relink(p, use), {c["t"] for c in use if c["w"] >= 0.5}
+    got = {it["id"] for it in old if it["box"]} & good  # 今迄の方法で、違う型番が付いた図の数
+    alt = {t for q in new for t in (q[1], *q[2])} & good
+    if len(got) >= 0.85 * len(new) or len(alt) < 0.8 * len(got) or not alt:
+        return old
+    out = []
+    for i, t, more, d, c, text, why in new:
+        det, rest = details(text)
+        det.pop("型番", None)
+        name = [q["text"] for q in rest]
+        if name and "名称" not in det:
+            det["名称"] = name.pop(0)
+        if name:
+            det["説明"] = " ".join(name)
+        if more:
+            det["他の型番"] = "、".join(more)
+        f = p["figs"][i]
+        out.append(dict(page=n, fig=i, box=f[0], source=f[2], how=p["how"], id=t, side=d, line=c["b"] if c else None, score=p["lines"][c["i"]]["score"] if c else 0, detail=det, text=[q["text"] for q in text], block=why))
+    return out
+
+
 def assign(pages, pattern=None):
     """頁毎に「文字は図のどちら側か」を決め、型番・名前・詳細を図に付ける"""
+    cand = catalog.collect(pages)
     shapes = decide_shapes(pages, pattern)
     top = max(shapes.values(), default=0)
     shapes = {s: v / top for s, v in shapes.items() if v > 0.2 * top}
@@ -785,6 +895,8 @@ def assign(pages, pattern=None):
         if left and any(not it["id"] for it in mine) and len(left) >= 0.15 * len(mine):
             for it in mine:
                 it["odd"] = True
+    if not pattern:
+        items = [it for n, p in enumerate(pages) for it in better(n, p, [it for it in items if it["page"] == n], cand[n])]
     form = Counter(exact(it["id"]) for it in items if it["id"])
     count = Counter(it["id"] for it in items if it["id"])
     size = defaultdict(Counter)
@@ -801,6 +913,8 @@ def assign(pages, pattern=None):
                 it["id"] = fixed
         if not it["id"]:
             why.append("型番が見付からない")
+        elif "block" in it:
+            why += it["block"] + (["同じ型番が複数有る"] if count[it["id"]] > 1 else [])
         elif not pattern and shape(it["id"]) not in shapes:
             why.append("型番の形が他と違う")
         elif count[it["id"]] > 1:
@@ -896,7 +1010,7 @@ def run(path, out, eng, pattern=None, ocr="auto", pages=None):
         rows.append(dict(型番=it["id"], 詳細=it["detail"], 画像=f, 頁=sel[it["page"]] + 1, 位置=[round(v / K, 1) for v in it["box"]] if it["box"] else None, 傾き=round(q["angle"], 2),
                          図の出所=it["source"], 文字の出所=it["how"], 文字の側=it["side"], 確からしさ=round(it["score"], 3), 要確認=it["check"], 文字=it["text"]))
     (d / "items.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
-    cols = [k for k in ("名称", "個数", "材質", "色", "価格", "寸法", "重量", "縮尺", "備考", "説明") if any(k in r["詳細"] for r in rows)]
+    cols = [k for k in ("名称", "個数", "材質", "色", "価格", "寸法", "重量", "縮尺", "備考", "説明", "他の型番") if any(k in r["詳細"] for r in rows)]
     with open(d / "items.csv", "w", newline="", encoding="utf-8-sig") as fp:
         w = csv.writer(fp)
         w.writerow(["型番", *cols, "画像", "頁", "要確認"])
