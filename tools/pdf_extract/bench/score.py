@@ -68,13 +68,17 @@ def one(job):
     tag, state = f.stem.rsplit("_", 1)
     g = json.loads((f.parent / f"{tag}.json").read_text(encoding="utf-8"))
     t = time.time()
-    rows, info = run(str(f), a.out, eng)
+    stop = ""
+    try:
+        rows, info = run(str(f), a.out, eng)
+    except Exception as e:  # 途中で止まった物は、全部「取れなかった」として数える
+        rows, info, stop = [], [0], f"{type(e).__name__}: {e}"
     sec = (time.time() - t) / len(info)
     res, ex = judge(g["items"], rows)
-    (Path(a.out) / f"{f.stem}.json").write_text(json.dumps(dict(kind=g["kind"], state=state, sec=sec, items=res, **ex), ensure_ascii=False), encoding="utf-8")
+    (Path(a.out) / f"{f.stem}.json").write_text(json.dumps(dict(kind=g["kind"], state=state, sec=sec, stop=stop, items=res, **ex), ensure_ascii=False), encoding="utf-8")
     D = [v for r in res for v in r["detail"].values()]
     return (f"{f.stem:18s} 図 {sum(r['fig'] for r in res)}/{len(res)} 組 {sum(r['id'] for r in res)}/{len(res)} 詳細 {sum(D)}/{len(D)} "
-            f"黙った誤り {sum(r['fig'] and not r['id'] and bool(r['got']) and not r['flag'] for r in res)} 余計 {ex['extra']}+{ex['extra_blank']} {sec:.1f}秒/頁")
+            f"黙った誤り {sum(r['fig'] and not r['id'] and bool(r['got']) and not r['flag'] for r in res)} 余計 {ex['extra']}+{ex['extra_blank']} {sec:.1f}秒/頁" + (f" 停止 {stop}" if stop else ""))
 
 
 def main():
@@ -85,10 +89,12 @@ def main():
     ap.add_argument("--ocr-model", default="mixed")
     ap.add_argument("--threads", type=int, default=1)
     ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--resume", action="store_true", help="結果が既に有る PDF を飛ばす")
     ap.add_argument("--cache", help="モデルの出力の保存先。速さを測る時は付けない")
     a = ap.parse_args()
     Path(a.out).mkdir(parents=True, exist_ok=True)
     fs = [f for f in sorted(Path(a.data).glob("*.pdf")) if not a.part or any(re.search(p, f.stem) for p in a.part)]
+    fs = [f for f in fs if not (a.resume and (Path(a.out) / f"{f.stem}.json").exists())]
     with get_context("spawn").Pool(a.jobs) as p:
         for r in p.imap(one, [(f, a) for f in fs], chunksize=1):
             print(r, flush=True)

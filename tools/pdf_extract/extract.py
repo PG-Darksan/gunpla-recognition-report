@@ -216,6 +216,8 @@ def seams(im, b, depth=0):
 
 def lattice(b, marks):
     """型番の札が格子状に並んでいて、間隔 × 数が枠の大きさに合えば、等分した枠を返す"""
+    if len(marks) < 2:
+        return None
     cut = []
     for lo, hi, v in ((b[0], b[2], [m[0] for m in marks]), (b[1], b[3], [m[1] for m in marks])):
         g = []
