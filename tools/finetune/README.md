@@ -137,6 +137,10 @@
 5. `open/match.py prox l_vit_l16=vit_l16:runs/l_vit_l16.pt …` → `same100/4_pick.py`：組を決める
 6. `open/hundred.py` → `open/locate.py legacy100` → `open/match.py legacy100 …` → `same100/4_pick.py final`：本番を1回だけ解く
 
+背景の部屋の写真（COCO val2017 の5,000枚）は、ファイル名の順に並べ、5枚毎の5枚目（番号を0から数えて、5で割った余りが4の物）を `dl_coco/val`、残りを `dl_coco/train` に置きます。この分け方で、以前の練習問題と同じ画像になります。
+
+`queue.json` の最後の2つ（ViT-H/14 と、DINOv2 の ViT-g/14）は、大きいモデルを足して試す為の物です。`match/` に照合の結果が有れば、`4_pick.py` が組の候補に加えます。
+
 ## 商用利用出来るデータだけでの再検証（`commercial/`）
 
 ガンプラ以外の、利用条件の明らかな写真だけで同じ形の検証をする一式です。検証損失による早期停止と学習曲線の記録も有ります。`commercial/README.md` を見て下さい。
