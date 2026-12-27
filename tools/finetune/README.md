@@ -150,6 +150,8 @@
 5. `open/match.py prox l_vit_l16=vit_l16:runs/l_vit_l16.pt …` → `same100/4_pick.py`：組を決める
 6. `open/hundred.py` → `open/locate.py legacy100` → `open/match.py legacy100 …` → `same100/4_pick.py final`：本番を1回だけ解く
 
+カタログの300枚だけで学習した時と比べるには、空の作業場所を別に作り、その中で `same100/5_catalog_only.py <元の作業場所>` を実行してから、4 以降を繰り返します。変わるのは学習に使う写真だけで、検証、練習問題、本番は同じ物です。組は選び直さず、元と同じ組で比べます。
+
 ## 商用利用出来るデータだけでの再検証（`commercial/`）
 
 ガンプラ以外の、利用条件の明らかな写真だけで同じ形の検証をする一式です。検証損失による早期停止と学習曲線の記録も有ります。`commercial/README.md` を見て下さい。
