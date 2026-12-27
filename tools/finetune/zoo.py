@@ -68,6 +68,7 @@ def keras_convnext(path):
     return sd
 def build(name,num_classes=0,img_size=None,**kw):
     arch,file,norm=ZOO[name]; 
+    if not os.path.exists(W+file) and os.path.exists(W+os.path.splitext(file)[0]+'.safetensors'): file=os.path.splitext(file)[0]+'.safetensors'  # Hugging Face の timm の頁から取った時
     if name=='convnext_t':
         m=timm.create_model(arch,pretrained=False,**kw); m.load_state_dict(keras_convnext(W+file),strict=True)
         if num_classes==0: m.reset_classifier(0)
