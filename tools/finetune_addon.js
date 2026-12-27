@@ -4,9 +4,6 @@
 function ftPartsCell(r) {
   return r.parts == null ? `<td class="num">—</td>` : `<td class="num"><span class="heat-cell" style="${heatStyle(r.parts)}">${r.parts.toFixed(1)}%</span>${r.parts_sub ? `<div class="price-sub">${esc(r.parts_sub)}</div>` : ""}${r.parts_all == null ? "" : `<div class="price-sub">全80部品: ${r.parts_all.toFixed(1)}%</div>`}</td>`;
 }
-function ftPartsAuc(r) {
-  return r.parts_auc == null ? `<td class="num">—</td>` : `<td class="num"><strong>${esc(r.parts_auc)}</strong><div class="price-sub">棄却 ${r.parts_unk}/20</div></td>`;
-}
 
 // 総合比較の表2つに足す行：ローカルNNと、同じ条件で解かせた生成AI（overview.fair。無ければ出さない）
 function ftOverviewRow(table) {
@@ -18,8 +15,7 @@ function ftOverviewRow(table) {
   const name = `<td><span class="vendor-pill vec">ローカルNN</span> <strong>${esc(r.name)}</strong><div class="price-sub">${esc(r.sub)}</div></td>`;
   const cells = table === "matrix"
     ? `<td class="num">${heat(r.top1)}${r.top1.toFixed(1)}%</span><div class="price-sub">${r.tiers.join("/")}</div></td>
-       <td class="num"><strong>${esc(r.auc)}</strong><div class="price-sub">棄却 ${r.unk}/20</div></td>
-       ${ftPartsCell(r)}${ftPartsAuc(r)}
+       ${ftPartsCell(r)}
        <td class="num"><strong>¥0</strong><div class="price-sub">自前の計算機</div><div class="price-sub">${esc(r.sec)}</div></td>`
     : `<td class="num"><strong>${r.top1.toFixed(1)}%</strong><div class="price-sub">${esc(before)} ${r.top1_before.toFixed(1)}%</div></td>
        ${r.tiers.map((v) => `<td class="num">${heat(v)}${v}%</span></td>`).join("")}${none}
@@ -35,7 +31,7 @@ function ftFairRow(table, r) {
   const name = `<td>${vendorPill(r.vendor)} <strong>${esc(r.name)}</strong><div class="price-sub">${esc(r.sub)}</div></td>`;
   const cells = table === "matrix"
     ? `<td class="num">${heat(r.top1)}${r.top1.toFixed(1)}%</span><div class="price-sub">${r.tiers.join("/")}</div></td>
-       <td class="num"><strong>${esc(r.auc)}</strong><div class="price-sub">棄却 ${r.unk}/20</div></td>${ftPartsCell(r)}${ftPartsAuc(r)}
+       ${ftPartsCell(r)}
        <td class="num"><strong>${esc(r.cost)} / —</strong><div class="price-sub">${esc(r.sec)}</div></td>`
     : `<td class="num"><strong>${r.top1.toFixed(1)}%</strong></td>${r.tiers.map((v) => `<td class="num">${heat(v)}${v}%</span></td>`).join("")}${none}${none}`;
   return `<tr class="highlight-row">${name}${cells}</tr>`;
