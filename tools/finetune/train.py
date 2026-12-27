@@ -161,9 +161,11 @@ else:
     for al in C['alphas']:  # 学習前後の重みを混ぜる割合は、検証用50キットだけで選ぶ
         mix(al); gv=embed(model,vg); g=np.zeros((G,gv.shape[1]),np.float32); g[vg]=gv; q=np.zeros((len(Q),g.shape[1]),np.float32); q[vi]=embed(model,[G+i for i in vi]); s=report(g,q,'val',vg)['macro_top1']; res['val_alpha'][al]=s
         if best is None or s>best[0]: best=(s,al,g,q)
-    al=best[1]; res['alpha']=al; mix(al); sd=model.state_dict(); ge,qe=best[2],best[3]; ge[og]=embed(model,og); qe[ti]=embed(model,[G+i for i in ti])
+    al=best[1]; res['alpha']=al; mix(al); sd=model.state_dict(); ge,qe=best[2],best[3]; 
+    if len(og): ge[og]=embed(model,og)  # 全製品が検証用の時は、残りの棚が無い（same100/）
+    qe[ti]=embed(model,[G+i for i in ti])
     if C['save']: torch.save({k:v.half() if v.is_floating_point() else v for k,v in sd.items()},f"runs/{C['name']}.pt")
-tg=np.where(ks=='test')[0]
+tg=np.where(ks=='test')[0] if (ks=='test').any() else np.arange(G)
 for g in(('val','test','seen') if C['seen'] else ('val','test')): res[g]=report(ge,qe,g)
 res['val_250']=report(ge,qe,'val',vg)
 res['test_150']=report(ge,qe,'test',tg)

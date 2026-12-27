@@ -1,0 +1,7 @@
+[
+ {"name": "l_vit_b16", "model": "vit_b16", "lr": 0.0001, "seen": false, "alphas": [0.75, 1.0], "samples": 24000, "eval_every": 50},
+ {"name": "l_siglip2_b16", "model": "siglip2_b16", "aug": "room", "seen": false, "alphas": [1.0], "samples": 24000, "eval_every": 50},
+ {"name": "l_dinov2_b14", "model": "dinov2_b14", "aug": "room", "seen": false, "alphas": [1.0], "samples": 24000, "eval_every": 50},
+ {"name": "l_vit_l16", "model": "vit_l16", "lr": 0.0001, "lowmem": true, "aug": "room", "seen": false, "alphas": [1.0], "samples": 24000, "eval_every": 50},
+ {"name": "l_siglip2_g16", "model": "siglip2_g16", "lowmem": true, "aug": "room", "seen": false, "alphas": [1.0], "samples": 12000, "eval_every": 50}
+]
