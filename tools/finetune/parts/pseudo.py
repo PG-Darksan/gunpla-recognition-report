@@ -9,12 +9,14 @@ from segrun import runner
 from pfeat import square
 from psil import lab
 SZ=168; g=12
+DROP=__import__('json').load(open('drop_loose.json')) if os.path.exists('drop_loose.json') else {}  # 本番の問題になった、切り離した部品の位置。学習に使わない
 def parts(k):
     A=[];B=[]
     for f in sorted(glob.glob(f'parts_raw/{k}__*.jpg')):
         a=np.asarray(Image.open(f).convert('RGB')); j='_j_' in f
         for x0,y0,x1,y1,m in (loose(a) if j else runner(a)):
             if min(x1-x0,y1-y0)<12 or max(x1-x0,y1-y0)<30 or max(x1-x0,y1-y0)>.6*max(a.shape[:2]): continue
+            if j and any(os.path.basename(f)==f_ and min(x1,b[2])-max(x0,b[0])>.3*min(x1-x0,b[2]-b[0]) and min(y1,b[3])-max(y0,b[1])>.3*min(y1-y0,b[3]-b[1]) for f_,b in DROP.get(k,[])): continue
             if y0<30 and x1>a.shape[1]-90 and y1<45: continue  # 写真の右上の文字
             p=6; X0,Y0,X1,Y1=max(0,x0-p),max(0,y0-p),min(a.shape[1],x1+p),min(a.shape[0],y1+p); M=np.zeros((Y1-Y0,X1-X0),bool); M[y0-Y0:y1-Y0,x0-X0:x1-X0]=m; c=a[Y0:Y1,X0:X1]; (A if j else B).append((os.path.basename(f),(X0,Y0,X1,Y1),c,M))
     return A,B

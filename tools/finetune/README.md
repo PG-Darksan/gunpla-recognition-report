@@ -112,6 +112,17 @@
 - 未知の問は、正解の部品を棚から抜いて作ります。点を問毎に揃えてから抜くと、正解の点が平均と幅に残って成績が甘く出るので、必ず抜いてから計算します（`unk3.py`）
 - 1つの学習が約4GB、照合が約5GBを使います。16GB の計算機では、重ねて動かさない事
 
+### 本番と同じ部品の別写真で学習する（`parts/same80/`）
+
+本番の80部品そのものを、本番の問題とは別の写真で学習し、80部品全部から選ばせて測ります。別の写真は、同じ製品の別の角度の写真と、同じ金型を使う別製品の写真から集めます。`FT_WORK` で動かし、対応表の `same80_pairs.json`、本番の問題の切り抜き位置 `drop_loose.json`、カタログ `catalog.json` は公開しません。
+
+1. `parts/same80/1_match_similar.py` → `2_match_views.py`：棚の写真を、別の写真に重ね合わせる
+2. `parts/same80/3_number_loose.py` → 目で見て `same80_pairs.json` を書く → `4_views.py`：学習に使う写真を切り出す。別の写真が無い部品も表示する
+3. `parts/pseudo.py <本番の4製品>` → `5_rest.py`：同じ製品の、問題に出ない部品の対を足す（本番の問題の部品は `drop_loose.json` で外す）
+4. `parts/same80/pvar.py` → `parts/pfeat.py pvar mask` → `parts/psil.py pvar` → `parts/same80/train.py '{"name":"sA","loose":false,"steps":300,"ev":100,"ev0":1}'`：切り離した別写真を練習問題に回し、学習の長さを決める
+5. `parts/same80/train.py '{"name":"sF","steps":300,"ev":300,"evalsets":["pdev"]}'`：全部の写真で学習する（4コアのCPUで約35分）
+6. `parts/pnetfeat.py pdev sF`、`parts/pnetfeat.py preal sF` → `parts/pfinal.py sF score`：本番を1回だけ解く
+
 ## 早期停止
 
 学習の途中で、検証用キットの1位正解率（4条件の平均）を測ります。伸びなくなったら打ち切り、一番高かった時の重みに戻してから、混合率の選択と採点に進みます。テスト用キットは使いません。

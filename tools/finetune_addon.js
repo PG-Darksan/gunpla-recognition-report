@@ -1,8 +1,8 @@
 /* ローカルNNの微調整検証：DATA.finetune_study を表と図にする（発展検証④と、総合比較の先頭） */
 
-// 部品の欄：上が候補5件から、下が80部品全部から選んだ時の正解率
+// 部品の欄：大きい字が80部品全部から、小さい字の「候補5件」が、他の生成AIと同じ候補から選んだ時の正解率
 function ftPartsCell(r) {
-  return r.parts == null ? `<td class="num">—</td>` : `<td class="num"><span class="heat-cell" style="${heatStyle(r.parts)}">${r.parts.toFixed(1)}%</span>${r.parts_sub ? `<div class="price-sub">${esc(r.parts_sub)}</div>` : ""}${r.parts_all == null ? "" : `<div class="price-sub">全80部品: ${r.parts_all.toFixed(1)}%</div>`}</td>`;
+  return r.parts == null ? `<td class="num">—</td>` : `<td class="num"><span class="heat-cell" style="${heatStyle(r.parts)}">${r.parts.toFixed(1)}%</span>${r.parts_sub ? `<div class="price-sub">${esc(r.parts_sub)}</div>` : ""}${r.parts_five == null ? "" : `<div class="price-sub">候補5件: ${r.parts_five.toFixed(1)}%</div>`}</td>`;
 }
 
 // 総合比較の表2つに足す行：ローカルNNと、同じ条件で解かせた生成AI（overview.fair。無ければ出さない）
@@ -23,7 +23,7 @@ function ftOverviewRow(table) {
   return `<tr class="highlight-row">${name}${cells}</tr>${ftFairRow(table, DATA.finetune_study.overview.fair)}`;
 }
 
-// ローカルNNと同じ条件（写真だけで選ぶ。型番はカタログ全部から、部品は同じ候補5件から）で解かせた生成AIの1行
+// ローカルNNと同じ条件（写真だけで選ぶ。型番も部品もカタログ全部から）で解かせた生成AIの1行
 function ftFairRow(table, r) {
   if (!r) return "";
   const heat = (v) => `<span class="heat-cell" style="${heatStyle(v)}">`;
