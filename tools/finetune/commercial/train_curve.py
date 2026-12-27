@@ -1,10 +1,11 @@
 """1モデルの全層学習。学習損失・検証損失を記録し、検証損失で早期停止する
    train_curve.py '{"model":"vit_b16","arm":"plain"}'   arm：plain＝輪郭強調なし、edge＝あり（6_batches.py と curve_*.npz の強調を使う）
+   上限（steps）を 150 より長くすると、同じ学習用の写真を繰り返し使う。早期停止が掛かるかを確かめる時に使う
    損失は ArcFace（margin 0.3、scale 30）。検証損失は、学習に出ない系列の60製品・240問・別の場所の背景で、棚の写真3枚の平均を製品の代表とし、学習と同じ式で計算する
    学習側も、学習に使う60製品・240問を全く同じ測り方で測る（バッチの損失は、製品の数も加工も違うので、検証損失と高さを直接は比べられない）
    検証損失が patience 回続けて最小を更新出来なければ止め、最小の時の重みに戻す。テストの製品は、ここでは一切使わない"""
 import sys,os,json,time,numpy as np,torch,torch.nn as nn,torch.nn.functional as F,base,zoo,feats,lowmem
-C=dict(model='vit_b16',arm='plain',lr=3e-5,steps=150,eval_every=15,patience=3,margin=.3,scale=30.,pdrop=.5,seed=0,shelf='o'); C.update(json.loads(sys.argv[1])); C['name']=f"{C['model']}_{C['arm']}"; torch.set_num_threads(4); torch.manual_seed(C['seed']); os.makedirs('runs',exist_ok=True); os.makedirs('spill',exist_ok=True)
+C=dict(model='vit_b16',arm='plain',lr=3e-5,steps=150,eval_every=15,patience=3,margin=.3,scale=30.,pdrop=.5,seed=0,shelf='o'); C.update(json.loads(sys.argv[1])); C['name']=f"{C['model']}_{C['arm']}"+(f"_{C['steps']}" if C['steps']!=150 else ''); torch.set_num_threads(4); torch.manual_seed(C['seed']); os.makedirs('runs',exist_ok=True); os.makedirs('spill',exist_ok=True)
 BIG=C['model']=='siglip2_g16'; V=json.load(open('batches/info.json'))['variant'] if C['arm']=='edge' else None; T=json.load(open('train.json'))
 model,norm=zoo.build(C['model'],patch_drop_rate=C['pdrop']); BX=np.load(f"batches/{C['arm']}.x.npy",mmap_mode='r'); BY=np.load('batches/y.npy')
 def arc(c,y): th=c.clamp(-.9999,.9999).acos(); return F.cross_entropy(torch.where(F.one_hot(y,c.shape[1]).bool(),(th+C['margin']).clamp(max=3.14).cos(),c)*C['scale'],y)
@@ -29,16 +30,16 @@ if not os.path.exists(CK):
     X=np.load('X.npy',mmap_mode='r'); e=feats.embed(model,norm,np.stack([X[T['imgs'][str(k)][0]] for k in T['kits']]))
     with torch.no_grad(): W.copy_(e)
     print('分類の重みの初期値',round(time.time()-t0),'s',flush=True); check(0)
-lowmem.trim(); opt=lowmem.AdamW(pg,small=100_000 if BIG else 10**12); done,sec=lowmem.resume(C,model,W,opt,hist,es); t0=time.time()-sec if done else t0; BIG and model.set_grad_checkpointing(True); model.train(); saved=time.time(); S=C['steps']; stop=False
+lowmem.trim(); opt=lowmem.AdamW(pg,small=100_000 if BIG else 10**12); done,sec=lowmem.resume(dict(C,early=False),model,W,opt,hist,es); t0=time.time()-sec if done else t0; BIG and model.set_grad_checkpointing(True); model.train(); saved=time.time(); S=C['steps']; stop=False
 for st in range(done,S):
     f=min(1,(st+1)/(S*.1))*(.5*(1+np.cos(np.pi*st/S))*.98+.02)
     for g in opt.param_groups: g['lr']=g['base']*f
-    y=torch.from_numpy(BY[st])
-    with torch.autocast('cpu',torch.bfloat16,cache_enabled=not BIG): z=model(feats.prep(BX[st],norm))
+    y=torch.from_numpy(BY[st%len(BY)])
+    with torch.autocast('cpu',torch.bfloat16,cache_enabled=not BIG): z=model(feats.prep(BX[st%len(BY)],norm))
     loss=arc(F.normalize(z.float(),dim=1)@F.normalize(W,dim=1).T,y); loss.backward(); opt.step(); hist.append(round(float(loss.detach()),4)); del z,loss
     if st%5==0: print(C['name'],st,hist[-1],round(time.time()-t0),'s',lowmem.mem(),flush=True)
     if (st+1)%C['eval_every']==0: stop=check(st+1)
     if stop: break
-    if BIG and time.time()-saved>1200: lowmem.ckpt(C,st+1,model,W,opt,hist,time.time()-t0,es); saved=time.time()
+    if (BIG or S>150) and time.time()-saved>(1200 if BIG else 300): lowmem.ckpt(C,st+1,model,W,opt,hist,time.time()-t0,es); saved=time.time()
 json.dump(dict(cfg=C,variant=V,train_products=T['n'],loss=hist,check=[dict(zip(('step','train_loss','train_top1','val_loss','val_top1'),l)) for l in es.log],best_step=es.step,stopped_at=len(hist),early=stop,sec=round(time.time()-t0),check_sec=round(es.sec)),open(f"runs/{C['name']}.json",'w'),indent=1)
 os.path.exists(CK) and os.remove(CK); print('済み',C['name'],'止めた所',len(hist),'使う重み',es.step,round(time.time()-t0),'s',flush=True)

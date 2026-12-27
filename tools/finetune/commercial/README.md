@@ -20,6 +20,7 @@ ABO の表示：写真 © Amazon.com、CC BY 4.0。データセットの作成 M
 1. `1_select.py` → `2_photos.py`・`3_backgrounds.py` → `4_similar.py` → `5_sets.py`：製品の系列毎、背景の撮影場所毎に、学習・検証・テストへ分ける。区別出来ない重複と、組をまたぐそっくりな製品は外す
 2. `segment.py train` → `segment.py apply val.npz test.npz curve_tr.npz`：製品の形を求める部品
 3. `pick_variant.py siglip2_b16,dinov2_b14,vit_b16`：輪郭強調の種類を、検証用の製品だけで比べる
-4. `6_batches.py <種類>` → `train_curve.py '{"model":"vit_b16","arm":"plain"}'`（`edge` は `"shelf":"e"` も付ける）：学習。`runs/*.json` に学習損失・検証損失・止めた所が残る
+4. `6_batches.py <種類>` → `train_curve.py '{"model":"vit_b16","arm":"plain"}'`（`edge` は `"shelf":"e"` も付ける）：学習。`runs/*.json` に学習損失・検証損失・止めた所が残る。上限の150歩を延ばして早期停止が掛かるかを見る時は `"steps":450` を付ける
 5. `7_score.py <モデル> <frozen|plain|edge>` → `8_table.py`：採点。方法と断る線は検証用だけで決める
 6. `opus_quiz.py`：同じ棚と問題を、生成AIに写真だけで解かせる
+7. `9_curves.py`：5モデルの学習曲線（学習損失と検証損失）を図にする
