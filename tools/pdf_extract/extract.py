@@ -1,7 +1,7 @@
 """PDF から「型番・画像・詳細」を組で取り出す。公開モデルだけを使い、手元の CPU で動く。
 
   python engine.py get                                  # 最初に1回。重みを取得する
-  python extract.py カタログ.pdf [他.pdf …] -o 出力先 [--id-pattern '正規表現'] [--ocr auto|always] [--pages 1-5]
+  python extract.py カタログ.pdf [他.pdf …] -o 出力先 [--id-pattern '正規表現'] [--ocr auto|always] [--pages 1-5] [--vlm http://127.0.0.1:8080]
 
 出力先/<PDFの名前>/
   items.json / items.csv   1行＝1点。型番、名前、詳細、画像、頁、位置、要確認の理由
@@ -25,6 +25,7 @@ import pypdfium2 as pdfium
 import pypdfium2.raw as raw
 
 import catalog
+import vlm
 from engine import Engine
 
 DPI = 200
@@ -109,12 +110,26 @@ def union(bs):
     return [min(b[0] for b in bs), min(b[1] for b in bs), max(b[2] for b in bs), max(b[3] for b in bs)]
 
 
+def placer(page):
+    """PDF の座標の枠 (左, 下, 右, 上) を、描いた画像の枠に直す関数。頁の切り抜き範囲と回転も見る"""
+    m, c = page.get_mediabox(), page.get_cropbox()
+    l, b, r, t = max(m[0], c[0]), max(m[1], c[1]), min(m[2], c[2]), min(m[3], c[3])
+    if r - l < 1 or t - b < 1:
+        l, b, r, t = m
+    spin = page.get_rotation()
+
+    def go(x0, y0, x1, y1):
+        q = {0: (x0 - l, t - y1, x1 - l, t - y0), 90: (y0 - b, x0 - l, y1 - b, x1 - l), 180: (r - x1, y0 - b, r - x0, y1 - b), 270: (t - y1, r - x1, t - y0, r - x0)}[spin]
+        return [v * K for v in q]
+    return go
+
+
 # ---------- 文字 ----------
 def layer_lines(page, H, W=None):
     """PDF に入っている文字を、行の断片毎に取り出す。1字ずつ読み、同じ行で続いている間をつなぐ"""
-    tp, out, cur = page.get_textpage(), [], None
+    tp, out, cur, put = page.get_textpage(), [], None, placer(page)
     c = [ctypes.c_double() for _ in range(4)]
-    text, gap, em, lo, end = "", False, raw.FS_RECTF(), (0, 0), 0
+    text, gap, em, em_, lo, end = "", False, raw.FS_RECTF(), [0, 0, 0, 0], (0, 0), 0
     n = tp.count_chars()
     hi = 0
     for i in range(n + 1):
@@ -127,18 +142,19 @@ def layer_lines(page, H, W=None):
         ch = chr(u) if u else ""
         b = None
         if raw.FPDFText_GetLooseCharBox(tp, i, ctypes.byref(em)) if ch.strip() else False:
-            lo = (em.left * K, em.right * K)
+            em_ = put(em.left, em.bottom, em.right, em.top)
+            lo = (em_[0], em_[2])
         else:
-            em.top = em.bottom = 0
+            em_ = [0, 0, 0, 0]
         if ch.strip() and raw.FPDFText_GetCharBox(tp, i, *(ctypes.byref(v) for v in c)):  # 左、右、下、上
-            b = [c[0].value * K, H - c[3].value * K, c[1].value * K, H - c[2].value * K]
+            b = put(c[0].value, c[2].value, c[1].value, c[3].value)
         if b is None and i < n and ch in " \u00a0\u3000":
             gap = True
             continue
         if cur and b:
             h, k = max(cur[3] - cur[1], 1), b[3] - b[1]
             size = max(h, k)
-            top, low = H - em.top * K, H - em.bottom * K  # 字の升。「,」「_」等の小さい記号は、升の高さで同じ行かを見る
+            top, low = em_[1], em_[3]  # 字の升。「,」「_」等の小さい記号は、升の高さで同じ行かを見る
             mark = ch in ",._、。，．-'’\"/" and k < 0.6 * h and min(cur[3], low) - max(cur[1], top) > 0.8 * h and low - top < 2.2 * h
             if (mark or min(cur[3], b[3]) - max(cur[1], b[1]) > 0.45 * min(h, k)) and -0.6 * size < min(b[0] - last[2], max(0, lo[0] - end)) < (0.75 if gap else 0.6) * size and (mark or k > 0.55 * h or k < 0.35 * h or h < 0.4 * k or min(cur[3], b[3]) - max(cur[1], b[1]) > 0.8 * k):
                 text += (" " if gap else "") + ch
@@ -230,28 +246,56 @@ def trim(im, b):
     return [x0 + int(xs[0]), y0 + int(ys[0]), x0 + int(xs[-1]) + 1, y0 + int(ys[-1]) + 1]
 
 
+def runs_on(im, p, q):
+    """上下（左右）に接した2枚の画像が、1枚の写真を切った物か。境目をまたいで絵が続いているかで見る"""
+    for a in (1, 0):  # 1 = 上下に接する、0 = 左右
+        c = 1 - a
+        p, q = sorted((p, q), key=lambda b: b[a])
+        if abs(p[c] - q[c]) > 3 or abs(p[c + 2] - q[c + 2]) > 3 or abs(p[a + 2] - q[a]) > 3 or p[c + 2] - p[c] < 20:
+            continue
+        m, lo, hi = int(round((p[a + 2] + q[a]) / 2)), int(p[c]) + 1, int(p[c + 2]) - 1
+        if 2 <= m <= im.shape[1 - a] - 2:  # 境目から1画素ずつ離れた、両側の列が、ほぼ同じ模様か（境目の画素は、両方の色が混ざっている）
+            u, v = ((im[m - 2, lo:hi], im[m + 1, lo:hi]) if a else (im[lo:hi, m - 2], im[lo:hi, m + 1]))
+            u, v = u.astype(np.float32), v.astype(np.float32)
+            x, y = u.mean(1), v.mean(1)
+            far, thick = np.abs(u - v).max(1), sorted((p[a + 2] - p[a], q[a + 2] - q[a]))
+            if min(x.std(), y.std()) > 3 and np.corrcoef(x, y)[0, 1] > 0.8 and (np.median(far) <= 1 and np.percentile(far, 90) <= 4 or thick[0] < 0.9 * thick[1] and np.median(far) < 12):  # 同じ大きさの写真が隙間無く並ぶ頁は、地の色が似ているだけの事が有る
+                return True
+    return False
+
+
 def embedded(page, W, H, im=None):
     """PDF に入っている画像と、頁の上で実際に見えている枠"""
-    out = []
+    out, put, spin = [], placer(page), page.get_rotation()
     for o in page.get_objects(filter=[raw.FPDF_PAGEOBJ_IMAGE], max_depth=6):
         try:
-            x0, y0, x1, y1 = o.get_bounds()
+            b = put(*o.get_bounds())
         except Exception:
             continue
-        b = [max(0, x0 * K), max(0, H - y1 * K), min(W, x1 * K), min(H, H - y0 * K)]
-        whole = area(b)
+        b = [max(0, b[0]), max(0, b[1]), min(W, b[2]), min(H, b[3])]
+        whole, full = area(b), b
         if im is not None and whole:
             c = clip_box(o)
             if c:
-                q = [max(b[0], c[0] * K), max(b[1], H - c[3] * K), min(b[2], c[2] * K), min(b[3], H - c[1] * K)]
+                c = put(*c)
+                q = [max(b[0], c[0]), max(b[1], c[1]), min(b[2], c[2]), min(b[3], c[3])]
                 b = q if q[2] - q[0] > 4 and q[3] - q[1] > 4 else b
+                full = b
             t = trim(im, b) if area(b) < 0.6 * W * H else b  # 頁全体の画像（スキャンの1枚絵、背景）は、そのままの枠で見分ける
             if t is None:
                 continue
             b = t
         if min(b[2] - b[0], b[3] - b[1]) > 14 and max(b[2] - b[0], b[3] - b[1]) > 44:
-            out.append((b, o if area(b) > 0.9 * whole else None))
-    return out
+            out.append((b, o if area(b) > 0.9 * whole and not spin else None, full))
+    i = 0
+    while im is not None and i < len(out):  # 1枚の写真が、上下や左右に切れて入っている物をつなぐ
+        j = next((j for j in range(i + 1, min(len(out), i + 400)) if runs_on(im, out[i][2], out[j][2])), None)
+        if j is None:
+            i += 1
+        else:
+            out[i] = (union([out[i][0], out[j][0]]), None, union([out[i][2], out[j][2]]))
+            out.pop(j)
+    return [q[:2] for q in out]
 
 
 def strips(emb):
@@ -390,11 +434,53 @@ def gutters(m, b, least=16):
     return [[x0, y0, x1, y1]]
 
 
+def swatches(im, lines, figs):
+    """塗りだけの色見本や、紙に近い淡い色の板。すぐ上か下に文字が付いた、角の揃った四角だけを採る → [枠]"""
+    H, W = im.shape[:2]
+    few = im.reshape(-1, 3)[::97]
+    paper = np.array([np.bincount(few[:, c], minlength=256).argmax() for c in range(3)])
+    if paper.min() < 200:
+        return []
+    _, _, st, _ = cv2.connectedComponentsWithStats((np.abs(im.astype(np.int16) - paper).max(axis=2) >= 4).astype(np.uint8), connectivity=4)
+    out = []
+    for x, y, w, h, n in st[1:]:
+        if min(w, h) < 0.02 * H or max(w, h) > min(0.4 * max(W, H), 8 * min(w, h)) or n < 0.97 * w * h:
+            continue
+        b = [float(x), float(y), float(x + w), float(y + h)]
+        if any(inter(r["box"], b) > 0.3 * area(r["box"]) for r in lines) or any(inter(f[0], b) > 0.5 * area(b) for f in figs):
+            continue
+        if any(min(r["box"][2], b[2]) > max(r["box"][0], b[0]) and (0 <= r["box"][1] - b[3] < 0.02 * H or 0 <= b[1] - r["box"][3] < 0.02 * H) for r in lines):
+            out.append(b)
+    return out
+
+
+def heads(m, figs, tabs, W, H):
+    """表の左上に小さな絵が付いた頁で、他の表と同じ所に有るのに見落とした絵"""
+    near = lambda t: [t[0] - 14, t[1] - 0.06 * H, t[0] + 0.14 * W, t[1] - 3]
+    has = {i for i, t in enumerate(tabs) if any(inter(f[0], near(t)) > 0.9 * area(f[0]) for f in figs)}
+    out = []
+    for i, t in enumerate(tabs if has else []):
+        a = [max(0, v) for v in near(t)]
+        got = gutters(m, a, 12) if i not in has and a[3] - a[1] > 30 and a[2] - a[0] > 30 else []
+        if len(got) == 1 and min(got[0][2] - got[0][0], got[0][3] - got[0][1]) > 14 and max(got[0][2] - got[0][0], got[0][3] - got[0][1]) > 50 and not any(inter(got[0], f[0]) > 0 for f in figs):
+            out.append([float(v) for v in got[0]])
+    return out
+
+
 def figures(im, lines, lay, emb, hv, native):
     """図の枠。[(枠, 埋め込み画像 or None, 出所)]"""
     H, W = im.shape[:2]
-    figs = [(list(b), o, "埋め込み") for b, o in emb]
     text = [r["box"] for r in lines]
+    photo = [b for n, s, b in lay if n == "image" and s >= 0.5]
+
+    def backdrop(b):
+        """上に文章と別の写真が載っている、背景の画像"""
+        own = [q for q in photo if inter(q, b) > 0.5 * area(q)]
+        return area(b) > 0.08 * W * H and own and sum(inter(t, b) > 0.6 * area(t) for t in text) >= 3 and max(iou(q, b) for q in photo) < 0.45
+    def lined(b):  # 一覧表の写真の欄に、他の写真と縦に並ぶ小さい写真
+        return min(b[2] - b[0], b[3] - b[1]) > 22 and sum(abs(q[0] + q[2] - b[0] - b[2]) < 0.03 * W and (q[3] - q[1]) < 3 * (b[3] - b[1]) for q in photo) > 4
+    emb = [(b, o) for b, o in emb if not (native and backdrop(b))]
+    figs = [(list(b), o, "埋め込み") for b, o in emb]
     rules = np.zeros((H, W), np.uint8)
     for m, ax in ((hv[0], 2), (hv[1], 3)):  # 罫線として消すのは、表の中と、頁を横切る長い線だけ
         n, lb, st, _ = cv2.connectedComponentsWithStats(m)
@@ -404,7 +490,8 @@ def figures(im, lines, lay, emb, hv, native):
                 rules[lb == k] = 1
     blobs, mask = ink(im, lines, rules)
     for name, s, b in sorted(lay, key=lambda r: -r[1]):
-        if name not in ("image", "chart", "header_image", "footer_image") or s < 0.35 or min(b[2] - b[0], b[3] - b[1]) < 40:
+        faint = name == "image" and 0.28 <= s < 0.35 and on_paper(im, b) and [q for q in gutters(mask, [max(0, b[0] - 12), max(0, b[1] - 12), min(W, b[2] + 12), min(H, b[3] + 12)], 40) if iou(q, b) > 0.6]  # 自信は低いが、紙の上に1つだけ離れて描かれた絵と合う物
+        if name not in ("image", "chart", "header_image", "footer_image") or s < 0.35 and not faint or min(b[2] - b[0], b[3] - b[1]) < 40 and not (name == "image" and s >= 0.5 and lined(b)):
             continue
         b = [max(0, b[0]), max(0, b[1]), min(W, b[2]), min(H, b[3])]
         if any(inter(f[0], b) > 0.6 * min(area(f[0]), area(b)) for f in figs):  # 既に有る図と同じか、図をまとめて囲んだ枠
@@ -436,6 +523,9 @@ def figures(im, lines, lay, emb, hv, native):
         up = next((g for g in figs if g is not f and not g[1] and not f[1] and -30 < a[1] - g[0][3] < 14 and abs(a[0] - g[0][0]) < 14 and abs(a[2] - g[0][2]) < 14 and a[3] - a[1] < 0.35 * (g[0][3] - g[0][1])), None)
         if up and any(inter(a, t) > 0.7 * area(t) for t in text):
             figs = [(union([a, up[0]]), None, up[2]) if g is up else g for g in figs if g is not f]
+    figs += [(b, None, "塊") for b in heads(mask, figs, [b for n, v, b in lay if n == "table" and v >= 0.5], W, H)]
+    for b in swatches(im, lines, figs):  # 見本の一部だけを囲んでいた枠とは置き換える
+        figs = [f for f in figs if inter(f[0], b) < 0.7 * area(f[0])] + [(b, None, "色見本")]
     return figs
 
 
@@ -641,6 +731,22 @@ def look(im, b):
     return hash((round((b[2] - b[0]) / 8), round((b[3] - b[1]) / 8), (cv2.resize(a, (6, 6), interpolation=cv2.INTER_AREA) // 40).tobytes())) if min(a.shape[:2]) > 5 else 0
 
 
+def hidden(page):
+    """文字がどれも見えない設定か（スキャンした紙に、読み取りソフトが付けた文字。読み違いが多い）"""
+    mode = [raw.FPDFTextObj_GetTextRenderMode(o.raw) for o in page.get_objects(filter=[raw.FPDF_PAGEOBJ_TEXT], max_depth=6)]
+    return bool(mode) and mode.count(3) > 0.8 * len(mode)
+
+
+def hole(im, b, lines):
+    """スキャンの端に写った、穴や綴じ目の影（文字の並びより外に有る、むらの無い黒い塊）"""
+    x, m = [r["box"][0] for r in lines] + [r["box"][2] for r in lines], 0.01 * im.shape[1]
+    if len(x) < 10 or min(x) + m < (b[0] + b[2]) / 2 < max(x) - m:
+        return False
+    a = im[int(b[1]):int(b[3]), int(b[0]):int(b[2])].max(2)
+    dark = cv2.erode((a < 90).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    return bool(dark.mean() > 0.25 and a[dark].std() < 12)
+
+
 def analyze(page, eng, ocr="auto"):
     """1頁 → 図と、図毎の文字の候補"""
     W, H = (round(v * K) for v in page.get_size())
@@ -648,7 +754,7 @@ def analyze(page, eng, ocr="auto"):
     H, W = im.shape[:2]
     lines = layer_lines(page, H, W)
     emb = embedded(page, W, H, im)
-    scan = any(area(b) > 0.8 * W * H for b, _ in emb) and len(emb) <= 2
+    scan = any(area(b) > 0.8 * W * H for b, _ in emb) and (len(emb) <= 2 or hidden(page))
     native = ocr != "always" and not scan and sum(len(r["text"]) for r in lines) > 20
     how = "PDF内の文字"
     if native and not layer_ok(lines, im, eng):
@@ -670,6 +776,8 @@ def analyze(page, eng, ocr="auto"):
     lay = eng.layout(im)
     hv = find_rules(im)
     figs = figures(im, lines, lay, emb, hv, native or bool(emb))
+    if scan:
+        figs = [f for f in figs if not hole(im, f[0], lines)]
     figs.sort(key=lambda f: (round(f[0][1] / 60), f[0][0]))
     boxes = [f[0] for f in figs]
     if native:  # 写真に焼き込まれた文字は PDF 内の文字に無いので、図の中だけ OCR する
@@ -990,7 +1098,7 @@ def crop(pdf, page, it, info, fig):
         except Exception:
             pass
     x0, y0, x1, y1 = it["box"]
-    m = 0 if it["source"] == "配置モデル" else 6
+    m = 0 if it["source"] in ("配置モデル", "色見本") else 6
     if info["angle"] == 0:
         s = 2
         big = page.render(scale=K * s, crop=(max(0, x0 - m) / K, max(0, info["size"][1] - y1 - m) / K, max(0, info["size"][0] - x1 - m) / K, max(0, y0 - m) / K)).to_numpy()
@@ -998,7 +1106,7 @@ def crop(pdf, page, it, info, fig):
     return info["im"][max(0, int(y0) - m):int(y1) + m, max(0, int(x0) - m):int(x1) + m]
 
 
-def run(path, out, eng, pattern=None, ocr="auto", pages=None):
+def run(path, out, eng, pattern=None, ocr="auto", pages=None, see=None):
     pdf = pdfium.PdfDocument(path)
     sel = [i for i in range(len(pdf)) if pages is None or i + 1 in pages]
     docs = [pdf[i] for i in sel]
@@ -1008,6 +1116,8 @@ def run(path, out, eng, pattern=None, ocr="auto", pages=None):
     items = assign(info, pattern)
     if reread(info, items, eng):
         items = assign(info, pattern)
+    if see:  # 画像を見るモデルにも答えさせて、合わせる
+        items = vlm.apply(info, items, see)
     d = Path(out) / Path(path).stem
     (d / "img").mkdir(parents=True, exist_ok=True)
     rows = []
@@ -1019,7 +1129,7 @@ def run(path, out, eng, pattern=None, ocr="auto", pages=None):
         rows.append(dict(型番=it["id"], 詳細=it["detail"], 画像=f, 頁=sel[it["page"]] + 1, 位置=[round(v / K, 1) for v in it["box"]] if it["box"] else None, 傾き=round(q["angle"], 2),
                          図の出所=it["source"], 文字の出所=it["how"], 文字の側=it["side"], 確からしさ=round(it["score"], 3), 要確認=it["check"], 文字=it["text"]))
     (d / "items.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
-    cols = [k for k in ("名称", "個数", "材質", "色", "価格", "寸法", "重量", "縮尺", "備考", "説明", "他の型番") if any(k in r["詳細"] for r in rows)]
+    cols = [k for k in ("名称", "個数", "材質", "色", "価格", "寸法", "仕様", "重量", "縮尺", "表の行", "備考", "説明", "他の型番") if any(k in r["詳細"] for r in rows)]
     with open(d / "items.csv", "w", newline="", encoding="utf-8-sig") as fp:
         w = csv.writer(fp)
         w.writerow(["型番", *cols, "画像", "頁", "要確認"])
@@ -1036,13 +1146,14 @@ def main():
     ap.add_argument("--ocr-model", choices=("small", "mixed", "medium"), default="mixed")
     ap.add_argument("--pages", help="例: 1-5,8")
     ap.add_argument("--threads", type=int, default=4)
+    ap.add_argument("--vlm", metavar="URL", help="画像を見る公開モデルを動かしている llama-server の場所。例: http://127.0.0.1:8080（README 参照）")
     a = ap.parse_args()
     pages = None
     if a.pages:
         pages = {n for s in a.pages.split(",") for n in range(int(s.split("-")[0]), int(s.split("-")[-1]) + 1)}
     eng = Engine(a.ocr_model, a.threads)
     for f in a.pdf:
-        rows, _ = run(f, a.out, eng, a.id_pattern, a.ocr, pages)
+        rows, _ = run(f, a.out, eng, a.id_pattern, a.ocr, pages, a.vlm)
         print(f"{f}: 図 {sum(bool(r['画像']) for r in rows)} 点、型番有り {sum(bool(r['型番']) for r in rows)} 点、要確認 {sum(bool(r['要確認']) for r in rows)} 点")
 
 

@@ -141,7 +141,7 @@ CSS = """
 .px-more { margin: 10px 0; font-size: 0.84rem; }
 .px-more summary { cursor: pointer; color: var(--cobalt); font-weight: 600; padding: 4px 0; }
 .px-more .table-wrap { margin-top: 8px; }
-.px-flow { list-style: none; counter-reset: px; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+.px-flow { list-style: none; counter-reset: px; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .px-flow li { counter-increment: px; background: var(--surface-alt); border-radius: var(--radius-sm); padding: 12px 14px; font-size: 0.8rem; line-height: 1.6; }
 .px-flow li::before { content: counter(px); display: block; font-weight: 700; color: var(--cobalt); font-size: 0.95rem; }
 .px-flow strong { display: block; color: var(--ink); }
