@@ -1,2 +1,0 @@
-[{"name":"l_vit_l16","model":"vit_l16","lr":1e-4,"lowmem":true,"aug":"room","seen":false,"alphas":[1.0],"samples":24000,"eval_every":50},
- {"name":"l_siglip2_g16","model":"siglip2_g16","lowmem":true,"aug":"room","seen":false,"alphas":[1.0],"samples":12000,"eval_every":50}]

@@ -126,6 +126,17 @@
 
 既定では、早くても100回目迄は打ち切りになりません。上限を伸ばして早期停止に任せる時は `"samples":12000`（250回）等にします。検証の記録は `runs/<名前>.json` の `early` に残り、早期停止なしの結果では `null` か項目無しになります。
 
+## 本番と同じ製品の別画像で学習する（`same100/`）
+
+カタログに登録した100製品そのものを、本番とは別の写真で学習します。どれを組むかも、同じ製品の別の写真で作った練習問題で決めます。`7_export_eval.py` の出力を `legacy/` に置き、`FT_WORK` の中で実行します。
+
+1. `legacy/meta.json` の `page_url` を `urls100.txt` に書き出し、`1_crawl_pages.py dl_pages100 urls100.txt 5000` → `2_parse_pages.py dl_pages100 kits100.json`
+2. `same100/1_list.py` → `4_crawl_images.py dl_dalong/img` → `5_prepare.py`
+3. `same100/2_similar.py` → `same100/3_sets.py`：本番の写真と、その元、ほぼ同じ写真を外してから、学習用・検証用・練習問題に分ける
+4. `open/locate.py` → `run_queue.py same100/queue.json 4`
+5. `open/match.py prox l_vit_l16=vit_l16:runs/l_vit_l16.pt …` → `same100/4_pick.py`：組を決める
+6. `open/hundred.py` → `open/locate.py legacy100` → `open/match.py legacy100 …` → `same100/4_pick.py final`：本番を1回だけ解く
+
 ## 商用利用出来るデータだけでの再検証（`commercial/`）
 
 ガンプラ以外の、利用条件の明らかな写真だけで同じ形の検証をする一式です。検証損失による早期停止と学習曲線の記録も有ります。`commercial/README.md` を見て下さい。
