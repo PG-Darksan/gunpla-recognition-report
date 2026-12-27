@@ -5,6 +5,7 @@ from collections import defaultdict
 C=dict(name='x',model='vit_s16',mode='full',loss='arc',aug='strong',lr=None,samples=6000,P=16,K=3,ld=1.0,pdrop=0.5,size=224,kits=0,imgs=0,seed=0,margin=.3,scale=30.,alphas=[.25,.5,.75,1.],seen=True,threads=4,save=True,exclude='',extra='',lowmem=False)  # exclude：学習から外すキットの一覧（JSON の配列）のファイル名。extra：学習に足す写真（棚のカタログ写真等）の .npz。x＝写真、m＝切り抜き、k＝製品名。lowmem：10億個級のモデルを 16GB の計算機で全層学習する為の省メモリ版（lowmem.py）
 BF16='amx_bf16' in open('/proc/cpuinfo').read()  # 対応していない CPU では低精度が逆に遅いので使わない
 C.update(early=True,eval_every=25,patience=3,min_delta=0.)  # 早期停止：eval_every 歩毎に検証用キットで採点し、最高点を min_delta 点より多く上回らない事が patience 回続いたら打ち切る。samples は学習の長さの上限になる
+C.update(curve='')  # 学習曲線用の問題（same100/6_curve.py の出力）。検証の度に、学習側と検証側の損失を、学習と同じ式で測って記録する。学習の結果は変わらない
 C.update(json.loads(sys.argv[1])); torch.set_num_threads(C['threads']); torch.manual_seed(C['seed']); os.makedirs('runs',exist_ok=True)
 D=json.load(open('sets.json')); R=json.load(open('rows.json')); X=np.load('X.npy',mmap_mode='r'); M=np.load('M.npy',mmap_mode='r'); E=np.load('E.npy',mmap_mode='r')
 G=len(D['gal']); Q=D['Q']; qk=np.array([q[1] for q in Q]); qg=np.array([q[2] for q in Q]); qt=np.array([q[3] for q in Q]); ks=np.array(D['ksplit'])
@@ -39,7 +40,7 @@ if CNN: model=model.to(memory_format=torch.channels_last)
 mean=torch.tensor(norm[0]).view(1,3,1,1)*255; std=torch.tensor(norm[1]).view(1,3,1,1)*255
 def prep(a):
     x=(torch.from_numpy(a).permute(0,3,1,2).float()-mean)/std; return x.contiguous(memory_format=torch.channels_last) if CNN else x
-def embed(m,idx,bs=64):
+def embed(m,idx,bs=64,E=E):
     m.eval(); o=[]
     with torch.inference_mode(),torch.autocast('cpu',torch.bfloat16,enabled=BF16,cache_enabled=not C['lowmem']):
         for s in range(0,len(idx),bs):
@@ -57,15 +58,23 @@ def metrics(ge,qe,sel,gallery=None):
 vi=np.where(qg=='val')[0]; ti=np.where(qg!='val')[0] if C['seen'] else np.where(qg=='test')[0]; vg=np.sort(np.concatenate([np.where(ks=='val')[0],np.where(ks=='train')[0][::2][:200]])); og=np.setdiff1d(np.arange(G),vg)
 def val_score(m):
     """検証用キットだけで採点する（棚は検証用と学習用の一部。テスト用キットは使わない）"""
-    gv=embed(m,vg); g=np.zeros((G,gv.shape[1]),np.float32); g[vg]=gv; q=np.zeros((len(Q),g.shape[1]),np.float32); q[vi]=embed(m,[G+i for i in vi]); return report(g,q,'val',vg)['macro_top1']
+    gv=embed(m,vg); g=np.zeros((G,gv.shape[1]),np.float32); g[vg]=gv; q=np.zeros((len(Q),g.shape[1]),np.float32); q[vi]=embed(m,[G+i for i in vi]); s=report(g,q,'val',vg)['macro_top1']; return (s,q[vi]) if C['curve'] else s
+def arc_loss(z,y):
+    """学習と同じ式の損失（加工と写真の間引きは無し）。4種類の問題の平均"""
+    with torch.no_grad(): c=torch.from_numpy(z)@F.normalize(W,dim=1).T; h=F.one_hot(y,len(tk)).bool(); return F.cross_entropy(torch.where(h,(c.clamp(-.9999,.9999).acos()+C['margin']).clamp(max=3.14).cos(),c)*C['scale'],y,reduction='none').numpy()
+def curve_loss(m,qv):
+    d=np.load(C['curve'],allow_pickle=False); o=[]
+    for z,k,t in((embed(m,list(range(len(d['x']))),E=d['x']),d['k'],d['t']),(qv,qk[vi],qt[vi])): l=arc_loss(z,torch.tensor([lab[D['kits'][int(i)]] for i in k])); o.append(round(float(np.mean([l[t==T].mean() for T in('T1','T2','T3','T4')])),4))
+    return o
 class EarlyStop:
     """検証の点が一番高かった時の重みをディスクに置き、伸びなくなったら知らせる"""
     def __init__(s,m): s.m=m; s.f=f"runs/{C['name']}.best.pt"; s.log=[]; s.best=None; s.step=0; s.bad=0; s.sec=0
     def check(s,step):
-        t=time.time(); ck=C['lowmem'] and hasattr(s.m,'set_grad_checkpointing'); ck and s.m.set_grad_checkpointing(False); v=val_score(s.m); ck and s.m.set_grad_checkpointing(True); s.log.append([step,round(v,2)])
+        t=time.time(); ck=C['lowmem'] and hasattr(s.m,'set_grad_checkpointing'); ck and s.m.set_grad_checkpointing(False); v=val_score(s.m); v,L=(v[0],curve_loss(s.m,v[1])) if C['curve'] else (v,[]); ck and s.m.set_grad_checkpointing(True); s.log.append([step,round(v,2),*L])
+        if step==0: s.sec+=time.time()-t; print(C['name'],'学習前',s.log[-1],flush=True); return False  # 学習曲線の始点。重みは選ばない
         if s.best is None or v>s.best+C['min_delta']: s.best=v; s.step=step; s.bad=0; torch.save(s.m.state_dict(),s.f)
         else: s.bad+=1
-        s.sec+=time.time()-t; print(C['name'],'検証',step,round(v,2),'最高',round(s.best,2),f'({s.step}歩目)',flush=True); return s.bad>=C['patience']
+        s.sec+=time.time()-t; print(C['name'],'検証',step,round(v,2),*(['損失（学習側・検証側）',*L] if L else []),'最高',round(s.best,2),f'({s.step}歩目)',flush=True); return s.bad>=C['patience']
     def restore(s):  # 最高点の時の重みに戻す
         if s.step!=s.log[-1][0]: s.m.load_state_dict(torch.load(s.f,mmap=True,weights_only=True))
         C['lowmem'] or os.remove(s.f)  # 省メモリ版は、採点中に止まっても再開出来る様に、最後に消す
@@ -114,6 +123,7 @@ if C['mode'] not in('frozen',):
                 with torch.autocast('cpu',torch.bfloat16,enabled=BF16,cache_enabled=not C['lowmem']): L.append(F.normalize(model(prep(a)).float(),dim=1))
             W.copy_(torch.cat(L)-torch.cat(L).mean(0)*.0); model.train(); [m.eval() for m in model.modules() if isinstance(m,nn.BatchNorm2d)]
     if C['lowmem']: lowmem.trim(); opt=lowmem.AdamW(pg); done,sec=lowmem.resume(C,model,W,opt,hist,es); ntrain=done*bs; t0=time.time()-sec if done else t0; saved=time.time()
+    if es and C['curve'] and not hist: es.check(0); model.train(); [m.eval() for m in model.modules() if isinstance(m,nn.BatchNorm2d)]
     for st,(a,y) in enumerate(dl):
         if C['lowmem'] and st<done: continue
         a=torch.as_tensor(a).numpy(); y=torch.as_tensor(y); f=min(1,(st+1)/max(1,steps*.1))*(.5*(1+np.cos(np.pi*st/steps))*.98+.02)
