@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""「5つのモデルの組と Claude Opus 5.6 を、同じ条件で比べる」解説動画を、レポートに入れる（差し替える）。何度実行しても同じ結果になる。
+"""「公開モデル2つの組と Claude Opus 5.6 を、同じ条件で比べる」解説動画を、レポートに入れる（差し替える）。何度実行しても同じ結果になる。
 
   REPORT_PASSWORD='閲覧パスワード' python3 tools/patch_compare_video.py <作業フォルダ> [--video=<フォルダ>] [--no-push]
 
@@ -20,7 +20,7 @@ S, E = "<!-- COMPARE:START -->", "<!-- COMPARE:END -->"
 CARD = f"""    {S}
     <div class="figure-card" id="ft-compare-video">
       <div class="figure-head">
-        <h3 class="figure-title">動画：5つのモデルの組と Claude Opus 5.6 を、同じ条件で比べる（{{length}}）</h3>
+        <h3 class="figure-title">動画：公開モデル2つの組と Claude Opus 5.6 を、同じ条件で比べる（{{length}}）</h3>
         <span class="figure-caption">上の図の上の段の2つを、どう解かせ、どこで差が付いたか</span>
       </div>
       <div data-video="{VIDEO_ID}"></div>
@@ -29,7 +29,7 @@ CARD = f"""    {S}
     {E}
 """
 BUTTON = f'{S}<div class="story-btns" style="margin:0 0 12px;"><span data-open-deck="{VIDEO_ID}-video" data-label="▶ 解き方と結果を、動画で見る（{{length}}）"></span></div>{E}'
-QUICK = f'{S}<span data-open-deck="{VIDEO_ID}-video" data-label="▶ 5モデルの組とOpusを同じ条件で比較 ({{short}})"></span>{E}'
+QUICK = f'{S}<span data-open-deck="{VIDEO_ID}-video" data-label="▶ 公開モデル2つの組とOpusを同じ条件で比較 ({{short}})"></span>{E}'
 
 
 def after(body: str, pattern: str, add: str, where: str) -> str:
