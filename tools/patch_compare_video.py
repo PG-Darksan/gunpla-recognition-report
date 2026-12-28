@@ -21,7 +21,7 @@ CARD = f"""    {S}
     <div class="figure-card" id="ft-compare-video">
       <div class="figure-head">
         <h3 class="figure-title">動画：公開モデル2つの組と Claude Opus 5.6 を、同じ条件で比べる（{{length}}）</h3>
-        <span class="figure-caption">上の図の上の段の2つを、どう解かせ、どこで差が付いたか</span>
+        <span class="figure-caption">学習無し・カタログ無しから始めて、写真を足すとどこ迄伸び、2つのどこで差が付いたか</span>
       </div>
       <div data-video="{VIDEO_ID}"></div>
       <p class="story-credit">動画の音声: VOICEVOX:九州そら。写真: dalong.net</p>
