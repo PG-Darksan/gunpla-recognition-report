@@ -102,6 +102,12 @@ i.sq.frozen, .fa-stack .frozen { background: #d8d4c8; }
 .fc-key .l1, .fc-area i.l1 { background: #7ea6f5; }
 .fc-key .l2, .fc-area i.l2, .ft-legend .fc-key .l2 { background: #1d4ed8; }
 .fc-key .l3, .fc-area i.l3 { background: #0b1f5c; }
+.fc-key .tr, .fc-area i.tr, .ft-legend .fc-key .tr { background: #2a78d6; }
+.fc-key .va, .fc-area i.va, .ft-legend .fc-key .va { background: #eb6834; }
+.fc-area path.tr { stroke: #2a78d6; }
+.fc-area path.va { stroke: #eb6834; }
+.fc-half .fc-area { height: 190px; }
+.fc-grid.fc-half { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 960px; }
 .fc-plot { position: relative; padding: 6px 6px 20px 26px; outline-offset: 2px; touch-action: pan-y; }
 .fc-area { position: relative; height: 104px; }
 .fc-wide .fc-area { height: 150px; }
@@ -147,6 +153,7 @@ i.sq.frozen, .fa-stack .frozen { background: #d8d4c8; }
 .fc-details { margin-top: 16px; }
 .fc-details summary { font-size: 0.82rem; font-weight: 700; color: var(--cobalt); cursor: pointer; }
 .fc-details .vlm-table td:first-child { white-space: nowrap; }
+#ft-val-table td { white-space: nowrap; }
 @media (max-width: 860px) {
   /* 狭い画面では、上から下へ進む図にする */
   .fa-heads { display: none; }
@@ -167,6 +174,8 @@ i.sq.frozen, .fa-stack .frozen { background: #d8d4c8; }
   .fz-plot { padding-left: 38px; padding-right: 30px; }
   #ft-size-rows td:first-child { min-width: 118px; }
   .fc-area { height: 88px; }
+  .fc-half .fc-area { height: 150px; }
+  .fc-grid.fc-half { grid-template-columns: minmax(0, 1fr); }
   table:has(> #ft-train-rows) { display: block; min-width: 0; }
   table:has(> #ft-train-rows) thead { display: none; }
   #ft-train-rows, #ft-train-rows th { display: block; }
