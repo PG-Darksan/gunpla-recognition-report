@@ -103,6 +103,24 @@ function ftTip(html, cx, cy) {
   tip.style.top = `${cy + 18 + b.height > innerHeight ? cy - b.height - 12 : cy + 18}px`;
 }
 
+// 図に触れた時の出し入れ。指で触れた時は、離しても値を残し、他の所に触れるか頁を動かしたら消す
+function ftTouch(el, show, hide) {
+  let off = null;
+  el.addEventListener("pointerdown", show);
+  el.addEventListener("pointermove", show);
+  el.addEventListener("pointerleave", (e) => {
+    if (e.pointerType !== "touch") { hide(); return; }
+    if (off) return;
+    off = (ev) => {
+      if (ev.type === "pointerdown" && el.contains(ev.target)) return;
+      ["pointerdown", "scroll"].forEach((t) => removeEventListener(t, off, true));
+      off = null;
+      hide();
+    };
+    ["pointerdown", "scroll"].forEach((t) => addEventListener(t, off, true));
+  });
+}
+
 // モデルの大きさと正解率（finetune_study.size）。横は重みの個数の対数
 function renderFinetuneSize(S) {
   const Z = S.size;
@@ -222,12 +240,11 @@ function renderFinetuneTraining(S) {
       ftTip(`${esc(p.at(at))}<br>${p.lines.map((l) => `<span class="fc-key"><i class="${l.c}"></i><strong>${l.v[at].toFixed(p.unit ? 0 : 2)}${p.unit}</strong>${l.name ? `　${p.tag ?? "学習率 "}${esc(l.name)}` : ""}</span>`).join("<br>")}`,
         cx ?? r.left + (p.X(p.xs[at]) / 100) * r.width, cy ?? r.bottom - 14);
     };
-    const hide = () => { put(last); rule.hidden = true; ftTip(null); };
-    el.addEventListener("pointermove", (e) => {
+    const hide = () => { if (rule.hidden) return; put(last); rule.hidden = true; ftTip(null); };
+    ftTouch(el, (e) => {
       const r = area.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * p.xmax;
       show(p.xs.reduce((best, v, k) => (Math.abs(v - x) < Math.abs(p.xs[best] - x) ? k : best), 0), e.clientX, e.clientY);
-    });
-    el.addEventListener("pointerleave", hide);
+    }, hide);
     el.addEventListener("focus", () => { if (el.matches(":focus-visible")) show(last); });
     el.addEventListener("blur", hide);
     el.addEventListener("keydown", (e) => {
@@ -327,8 +344,7 @@ function renderFinetuneStudy() {
   setHtml("ft-limits", S.limits_html);
 
   document.querySelectorAll("[data-ft-tip]").forEach((el) => {
-    el.addEventListener("pointermove", (e) => ftTip(el.dataset.ftTip, e.clientX, e.clientY));
-    el.addEventListener("pointerleave", () => ftTip(null));
+    ftTouch(el, (e) => ftTip(el.dataset.ftTip, e.clientX, e.clientY), () => ftTip(null));
     el.addEventListener("focus", () => { const r = el.getBoundingClientRect(); ftTip(el.dataset.ftTip, r.left + r.width / 2, r.bottom - 14); });
     el.addEventListener("blur", () => ftTip(null));
   });
