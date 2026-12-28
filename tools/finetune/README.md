@@ -154,6 +154,18 @@
 
 学習曲線に検証損失を入れるには、`3_sets.py` の後に `same100/6_curve.py` を実行し、`train.py` の設定に `"curve":"curve_tr.npz"` を足します。検証の度に、学習に使った写真から作った問題と検証用の問題の損失を、学習と同じ式で測って `early.val` に残します（`[歩数, 正解率, 学習側の損失, 検証側の損失]`）。加工と写真の間引きを無くし、問題の作り方も揃えるので、2つの損失はそのまま比べられます。学習の結果は変わりません。
 
+### CNN を再学習して、直接分類する（`same100/cnn.py`・`same100/cnn_pick.py`）
+
+画像検索をせず、公開されている CNN の最後の層を100製品の分類に付け替えて再学習します。学習写真、加工、検証用の問題、練習問題、本番は、上の画像検索のモデルと同じです。上の 3 と、`open/hundred.py`、`open/locate.py`（`prox` と `legacy100` の両方）迄済んだ作業場所で実行します。
+
+1. `same100/cnn.py '{"name":"c_convnext_b","model":"convnext_b"}'`：再学習。`model` は `convnext_b`・`convnext_l`・`effnetv2_m`。`convnext_l` は `"ckpt":true` を足すと16GBの計算機で動く
+2. `same100/cnn_pick.py c_convnext_b c_convnext_l c_effnetv2_m`：練習問題だけで、写真の見せ方（全体・製品の拡大・両方）と、どれを組むかを決める
+3. `same100/cnn_pick.py final`：本番を1回だけ解く
+
+重みは timm の Hugging Face の頁の `convnext_base.fb_in22k`・`convnext_large.fb_in22k`・`tf_efficientnetv2_m.in21k` で、どれも Apache-2.0 です。ConvNeXt V2 の公開重み（CC BY-NC）は商用利用出来ず、DINOv3 の ConvNeXt は独自の利用許諾なので使いません。
+
+分類なので、100製品に無い物を増やすには学習し直しが要ります。
+
 ## 商用利用出来るデータだけでの再検証（`commercial/`）
 
 ガンプラ以外の、利用条件の明らかな写真だけで同じ形の検証をする一式です。検証損失による早期停止と学習曲線の記録も有ります。`commercial/README.md` を見て下さい。

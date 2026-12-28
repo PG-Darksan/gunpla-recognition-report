@@ -18,6 +18,10 @@ ZOO={ # name: (timm arch, file, norm, 表示名, 事前学習)
  'dinov2_b14':('vit_base_patch14_dinov2','dinov2_b14.pth',IN),
  'dinov2_s14':('vit_small_patch14_dinov2','dinov2_s14.pth',IN),
  'convnext_t22k':('convnext_tiny','convnext_t_22k.pth',IN),
+ # CNN の大きい版（timm の Hugging Face の頁の model.safetensors。どれも Apache-2.0。same100/cnn.py で使う）
+ 'convnext_b':('convnext_base','convnext_b_22k.safetensors',IN),
+ 'convnext_l':('convnext_large','convnext_l_22k.safetensors',IN),
+ 'effnetv2_m':('tf_efficientnetv2_m','effnetv2_m_21k.safetensors',H),
  'dinov3_b16':('vit_base_patch16_dinov3','dinov3_b16.safetensors',IN),
  'dinov3_l16':('vit_large_patch16_dinov3','dinov3_l16.safetensors',IN), 'dinov3_h16p':('vit_huge_plus_patch16_dinov3','dinov3_h16p.safetensors',IN),  # timm 配布の重み。L＝3.0億個、H+＝8.4億個
  'clip_b16':('vit_base_patch16_clip_224','clip_b16.safetensors',((0.48145466,0.4578275,0.40821073),(0.26862954,0.26130258,0.27577711))),
@@ -79,7 +83,7 @@ def build(name,num_classes=0,img_size=None,**kw):
     if file.endswith('.npz'): m.load_pretrained(W+file)
     else:
         sd=safe_load(W+file); sd=sd.get('model',sd)
-        if name.startswith(('dinov','clip','convnext')) or file.endswith('.safetensors'):  # 公式の形式を timm の形に直す
+        if name.startswith(('dinov','clip','convnext')) or (file.endswith('.safetensors') and not name.startswith('effnet')):  # 公式の形式を timm の形に直す
             mod={'dinov2':'vision_transformer','clip':'vision_transformer','convnext':'convnext','dinov3':'eva'}.get((re.match('dinov2|dinov3|clip|convnext',name) or ['dinov2'])[0])
             sd=importlib.import_module('timm.models.'+mod).checkpoint_filter_fn(sd,m)
         if name=='swin_t':
