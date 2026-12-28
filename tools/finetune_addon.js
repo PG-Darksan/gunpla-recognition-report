@@ -166,6 +166,23 @@ function renderFinetuneTraining(S) {
   setHtml("ft-train-models-note", R.models_note_html);
   setHtml("ft-train-todo", R.todo_html);
 
+  // 学習しながら測った、学習に使った写真と使っていない写真の損失。points は [回数, 正解率, 学習損失, 検証損失]
+  const V = R.valcurve;
+  if ($("ft-val")) $("ft-val").hidden = !V;
+  if (V) {
+    setHtml("ft-val-title", esc(V.title));
+    setHtml("ft-val-plots", V.models.map((m) => {
+      const col = (k) => m.points.map((q) => q[k]), end = m.points[m.points.length - 1], best = m.points.find((q) => q[0] === m.best);
+      return card(esc(m.name), `<span>一番良かった回 <strong>${m.best}回目</strong></span><span>確認用の正解率 <strong>${f1(best[1])}</strong></span>`, plot({
+        lines: [{ c: "tr", name: "学習損失", v: col(2) }, { c: "va", name: "検証損失", v: col(3) }], tag: "", y: V.y, yticks: V.yticks, unit: "", xmax: V.xmax, xticks: V.xticks,
+        xs: col(0), at: (k) => `${m.points[k][0]}回目　正解率 ${f1(m.points[k][1])}`,
+        label: `${m.name}。${end[0]}回目の学習損失は${end[2].toFixed(2)}、検証損失は${end[3].toFixed(2)}`,
+      }));
+    }).join(""));
+    setHtml("ft-val-note", V.note_html);
+    setHtml("ft-val-table", `<thead><tr><th>モデル</th><th>値</th>${V.models[0].points.map((q) => `<th class="num">${q[0]}回</th>`).join("")}</tr></thead><tbody>${V.models.map((m) =>
+      [["学習損失", 2], ["検証損失", 3], ["正解率", 1]].map(([name, k]) => `<tr><td>${esc(m.name)}</td><td>${name}</td>${V.models[0].points.map((_, i) => `<td class="num">${m.points[i] ? (k === 1 ? f1(m.points[i][1]) : m.points[i][k].toFixed(2)) : ""}</td>`).join("")}</tr>`).join("")).join("")}</tbody>`);
+  }
   setHtml("ft-sched", plot({
     lines: [{ c: "l2", v: R.schedule }], y: [0, 100], yticks: [0, 50, 100], unit: "%", xmax: R.schedule.length, xticks: [0, 25, 50, 75, 100, 125],
     xs: R.schedule.map((_, k) => k + 1), at: (k) => `${k + 1}回目`, label: "学習率の推移。12回目迄に上げ、余弦の形で最大値の2%迄下げる",
@@ -202,7 +219,7 @@ function renderFinetuneTraining(S) {
       put(k);
       rule.hidden = false;
       const r = area.getBoundingClientRect();
-      ftTip(`${esc(p.at(at))}<br>${p.lines.map((l) => `<span class="fc-key"><i class="${l.c}"></i><strong>${l.v[at].toFixed(p.unit ? 0 : 2)}${p.unit}</strong>${l.name ? `　学習率 ${esc(l.name)}` : ""}</span>`).join("<br>")}`,
+      ftTip(`${esc(p.at(at))}<br>${p.lines.map((l) => `<span class="fc-key"><i class="${l.c}"></i><strong>${l.v[at].toFixed(p.unit ? 0 : 2)}${p.unit}</strong>${l.name ? `　${p.tag ?? "学習率 "}${esc(l.name)}` : ""}</span>`).join("<br>")}`,
         cx ?? r.left + (p.X(p.xs[at]) / 100) * r.width, cy ?? r.bottom - 14);
     };
     const hide = () => { put(last); rule.hidden = true; ftTip(null); };

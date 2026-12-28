@@ -8,6 +8,7 @@ finetune_study.json を省くと、レポートに今入っている結果をそ
 先頭の頁に出す文と数値は、その中の overview に書く。無ければ先頭の頁には何も出さない。
 モデルの構造と、学習した層の図解は arch に、学習設定と学習曲線は training に、モデルの大きさの比較は size に、
 公開モデルの組み合わせ（生成AIと同じ100問）は open に書く。
+学習に使った写真と、使っていない写真の損失の図は training の valcurve に書く。
 無ければその部分は出ない。
 --video を付けると、モデルの仕組みの解説動画を入れる（差し替える）。フォルダには models.mp4、
 models_video_poster.jpg、video.json（front/data.json の videos に書く1件分）を置く。一度入れれば、次からは付けなくて良い。
@@ -167,7 +168,18 @@ PANE = f"""<!-- {S} -->
         <h3 class="figure-title">学習曲線：損失と学習率の推移</h3>
         <span class="figure-caption">点や線に触れると、その回の値が出る</span>
       </div>
-      <h4 class="fa-h" style="margin-top:0;">学習率の推移（全モデル共通の形）</h4>
+      <div id="ft-val">
+        <h4 class="fa-h" style="margin-top:0;" id="ft-val-title"></h4>
+        <div class="ft-legend"><span class="fc-key"><i class="tr"></i>学習損失（学習に使った写真）</span><span class="fc-key"><i class="va"></i>検証損失（使っていない写真）</span></div>
+        <p class="fc-axis-note">縦：損失（小さい程良い。目盛りは共通）　横：更新の回数</p>
+        <div class="fc-grid fc-half" id="ft-val-plots"></div>
+        <p class="fa-note" id="ft-val-note"></p>
+        <details class="fc-details">
+          <summary>図と同じ数値を、表で見る</summary>
+          <div class="table-wrap" style="margin-top:10px;"><table class="vlm-table" id="ft-val-table"></table></div>
+        </details>
+      </div>
+      <h4 class="fa-h">学習率の推移（全モデル共通の形）</h4>
       <p class="fc-axis-note">縦：設定した学習率に対する割合　横：更新の回数</p>
       <div class="fc-wide" id="ft-sched"></div>
       <p class="fa-note" id="ft-sched-note"></p>
