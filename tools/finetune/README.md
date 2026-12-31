@@ -150,6 +150,10 @@
 5. `open/match.py prox l_vit_l16=vit_l16:runs/l_vit_l16.pt …` → `same100/4_pick.py`：組を決める
 6. `open/hundred.py` → `open/locate.py legacy100` → `open/match.py legacy100 …` → `same100/4_pick.py final`：本番を1回だけ解く
 
+背景の部屋の写真（COCO val2017 の5,000枚）は、ファイル名の順に並べ、5枚毎の5枚目（番号を0から数えて、5で割った余りが4の物）を `dl_coco/val`、残りを `dl_coco/train` に置きます。この分け方で、以前の練習問題と同じ画像になります。
+
+`queue.json` の最後の2つ（ViT-H/14 と、DINOv2 の ViT-g/14）は、大きいモデルを足して試す為の物です。`match/` に照合の結果が有れば、`4_pick.py` が組の候補に加えます。要らない時は、`run_queue.py same100/queue.json 4 l_vit_l l_vit_b l_siglip2 l_dinov2_b` の様に、学習する名前を渡します。
+
 カタログの300枚だけで学習した時と比べるには、空の作業場所を別に作り、その中で `same100/5_catalog_only.py <元の作業場所>` を実行してから、4 以降を繰り返します。変わるのは学習に使う写真だけで、検証、練習問題、本番は同じ物です。組は選び直さず、元と同じ組で比べます。
 
 学習曲線に検証損失を入れるには、`3_sets.py` の後に `same100/6_curve.py` を実行し、`train.py` の設定に `"curve":"curve_tr.npz"` を足します。検証の度に、学習に使った写真から作った問題と検証用の問題の損失を、学習と同じ式で測って `early.val` に残します（`[歩数, 正解率, 学習側の損失, 検証側の損失]`）。加工と写真の間引きを無くし、問題の作り方も揃えるので、2つの損失はそのまま比べられます。学習の結果は変わりません。
